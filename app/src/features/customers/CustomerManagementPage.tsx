@@ -14,6 +14,9 @@ import {
   type ScheduleCourt,
 } from '../booking/booking.api';
 import { useAuthStore } from '../../shared/stores/authStore';
+import { useNavigate } from 'react-router';
+import AppIcon from '../../shared/components/AppIcon';
+import { Activity, AlertTriangle, Banknote, Check, Circle, ClipboardList, CreditCard, Crown, Gem, Mail, Phone, RefreshCw, Star, Users, X } from 'lucide-react';
 
 type RolePerspective = 'OWNER' | 'STAFF';
 
@@ -36,7 +39,7 @@ const SEGMENT_META: Record<
     text: 'text-purple-700',
     border: 'border-purple-200',
     desc: 'Đặt từ 4 lần hoặc chi tiêu ≥ 1.5M',
-    staffHint: '💎 Ưu tiên tiếp đón • Miễn cọc giữ sân',
+    staffHint: 'Ưu tiên tiếp đón • Miễn cọc giữ sân',
   },
   REGULAR: {
     label: 'Khách quen',
@@ -44,7 +47,7 @@ const SEGMENT_META: Record<
     text: 'text-blue-700',
     border: 'border-blue-200',
     desc: 'Đặt từ 2–3 lần, uy tín tốt',
-    staffHint: '✓ Khách quen đúng giờ • Uy tín tốt',
+    staffHint: 'Khách quen đúng giờ • Uy tín tốt',
   },
   NEW: {
     label: 'Khách mới',
@@ -52,7 +55,7 @@ const SEGMENT_META: Record<
     text: 'text-emerald-700',
     border: 'border-emerald-200',
     desc: 'Khách mới đặt sân lần đầu',
-    staffHint: '👋 Hướng dẫn nội quy & vị trí sân',
+    staffHint: 'Hướng dẫn nội quy & vị trí sân',
   },
   WARNING: {
     label: 'Cần lưu ý',
@@ -60,7 +63,7 @@ const SEGMENT_META: Record<
     text: 'text-amber-700',
     border: 'border-amber-300',
     desc: 'Có lịch sử hủy sát giờ / No-show',
-    staffHint: '⚠️ Nhắc thu cọc trước khi giữ sân',
+    staffHint: 'Nhắc thu cọc trước khi giữ sân',
   },
 };
 
@@ -182,6 +185,8 @@ function estimateQuickBookingPrice(
 export default function CustomerManagementPage() {
   const { user } = useAuthStore();
   const isStaffAccount = (user?.role || '').toLowerCase() === 'staff';
+  const navigate = useNavigate();
+  const profileBasePath = isStaffAccount ? '/staff/players' : '/owner/players';
 
   const [perspective, setPerspective] = useState<RolePerspective>(
     isStaffAccount ? 'STAFF' : 'OWNER'
@@ -306,9 +311,9 @@ export default function CustomerManagementPage() {
       await updateBookingStatusApi(bookingId, newStatus, paymentMethod);
       showToast(
         newStatus === 'CHECKED-IN'
-          ? `✓ Đã Check-in nhận sân cho đơn #${bookingId}!`
+          ? `Đã Check-in nhận sân cho đơn #${bookingId}!`
           : newStatus === 'COMPLETED'
-            ? `💰 Đã thu tiền phần còn lại & hoàn tất đơn #${bookingId}!`
+            ? `Đã thu tiền phần còn lại & hoàn tất đơn #${bookingId}!`
             : `Đã cập nhật đơn #${bookingId} sang trạng thái ${newStatus}`
       );
       const [refreshedDetail] = await Promise.all([
@@ -473,7 +478,7 @@ export default function CustomerManagementPage() {
     <div className="flex-1 flex flex-col gap-4">
       {toastMsg && (
         <div className="fixed top-5 right-5 z-50 bg-emerald-600 text-white px-4 py-3 rounded-2xl shadow-xl text-sm font-medium">
-          ✓ {toastMsg}
+          <AppIcon icon={Check} /> {toastMsg}
         </div>
       )}
 
@@ -492,8 +497,8 @@ export default function CustomerManagementPage() {
               }`}
             >
               {perspective === 'STAFF'
-                ? '🏃 Giao diện Nhân viên trực sân (Check-in & Thu tiền)'
-                : '👑 Giao diện Chủ sân (Quản trị CRM & Uy tín)'}
+                ? 'Giao diện Nhân viên trực sân (Check-in & Thu tiền)'
+                : 'Giao diện Chủ sân (Quản trị CRM & Uy tín)'}
             </span>
           </div>
           <h1 className="text-xl md:text-2xl font-bold text-slate-800 mt-1">
@@ -523,7 +528,7 @@ export default function CustomerManagementPage() {
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                👑 Góc nhìn Chủ sân
+                <AppIcon icon={Crown} /> Góc nhìn Chủ sân
               </button>
               <button
                 type="button"
@@ -534,7 +539,7 @@ export default function CustomerManagementPage() {
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                🏃 Góc nhìn Nhân viên
+                <AppIcon icon={Activity} /> Góc nhìn Nhân viên
               </button>
             </div>
           )}
@@ -544,7 +549,7 @@ export default function CustomerManagementPage() {
             onClick={loadCustomers}
             className="px-4 py-2.5 rounded-2xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
           >
-            ↻ Làm mới
+            <AppIcon icon={RefreshCw} /> Làm mới
           </button>
         </div>
       </div>
@@ -566,7 +571,7 @@ export default function CustomerManagementPage() {
               </p>
             </div>
             <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg font-bold">
-              🏃
+              <AppIcon icon={Activity} />
             </div>
           </div>
 
@@ -584,7 +589,7 @@ export default function CustomerManagementPage() {
               </p>
             </div>
             <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg font-bold">
-              📋
+              <AppIcon icon={ClipboardList} />
             </div>
           </div>
 
@@ -598,11 +603,11 @@ export default function CustomerManagementPage() {
                 <span className="text-xs font-normal text-slate-400">khách</span>
               </p>
               <p className="text-[11px] text-purple-600 font-medium mt-1">
-                💎 {summary.vipCount} VIP • ✓ {summary.regularCount} Khách quen
+                <AppIcon icon={Gem} /> {summary.vipCount} VIP • <AppIcon icon={Check} /> {summary.regularCount} Khách quen
               </p>
             </div>
             <div className="w-11 h-11 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg font-bold">
-              💎
+              <AppIcon icon={Gem} />
             </div>
           </div>
 
@@ -616,11 +621,11 @@ export default function CustomerManagementPage() {
                 <span className="text-xs font-normal text-slate-400">khách</span>
               </p>
               <p className="text-[11px] text-amber-600 font-medium mt-1">
-                ⚠️ Nhắc thu cọc trước khi giữ sân
+                <AppIcon icon={AlertTriangle} /> Nhắc thu cọc trước khi giữ sân
               </p>
             </div>
             <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg font-bold">
-              ⚠️
+              <AppIcon icon={AlertTriangle} />
             </div>
           </div>
         </div>
@@ -637,7 +642,7 @@ export default function CustomerManagementPage() {
               </p>
             </div>
             <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg font-bold">
-              👥
+              <AppIcon icon={Users} />
             </div>
           </div>
 
@@ -654,7 +659,7 @@ export default function CustomerManagementPage() {
               </p>
             </div>
             <div className="w-11 h-11 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg font-bold">
-              💎
+              <AppIcon icon={Gem} />
             </div>
           </div>
 
@@ -671,7 +676,7 @@ export default function CustomerManagementPage() {
               </p>
             </div>
             <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg font-bold">
-              💳
+              <AppIcon icon={CreditCard} />
             </div>
           </div>
 
@@ -681,14 +686,14 @@ export default function CustomerManagementPage() {
                 Điểm uy tín trung bình
               </p>
               <p className="text-2xl font-bold text-amber-500 mt-1">
-                ★ {summary.avgReputation} / 5.0
+                <AppIcon icon={Star} /> {summary.avgReputation} / 5.0
               </p>
               <p className="text-[11px] text-rose-500 font-medium mt-1">
                 {summary.warningCount} khách cần lưu ý (No-show/Hủy)
               </p>
             </div>
             <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center text-lg font-bold">
-              ⭐
+              <AppIcon icon={Star} />
             </div>
           </div>
         </div>
@@ -714,7 +719,7 @@ export default function CustomerManagementPage() {
               onClick={() => setSearch('')}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold cursor-pointer"
             >
-              ✕
+              <AppIcon icon={X} />
             </button>
           )}
         </div>
@@ -730,16 +735,16 @@ export default function CustomerManagementPage() {
                   : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
               }`}
             >
-              🟢 Đang có lịch đặt ({summary.customersWithActiveBookings})
+              <AppIcon icon={Circle} /> Đang có lịch đặt ({summary.customersWithActiveBookings})
             </button>
           )}
 
           {[
             { id: 'ALL', label: `Tất cả (${customers.length})` },
-            { id: 'VIP', label: '💎 VIP / Thân thiết' },
-            { id: 'REGULAR', label: '✓ Khách quen' },
-            { id: 'NEW', label: '🌱 Khách mới' },
-            { id: 'WARNING', label: '⚠️ Cần lưu ý' },
+            { id: 'VIP', label: 'VIP / Thân thiết' },
+            { id: 'REGULAR', label: 'Khách quen' },
+            { id: 'NEW', label: 'Khách mới' },
+            { id: 'WARNING', label: 'Cần lưu ý' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -759,13 +764,13 @@ export default function CustomerManagementPage() {
 
       {errorMsg && (
         <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-2xl text-xs md:text-sm flex items-center justify-between">
-          <span>⚠️ {errorMsg}</span>
+          <span><AppIcon icon={AlertTriangle} /> {errorMsg}</span>
           <button
             type="button"
             onClick={() => setErrorMsg(null)}
             className="font-bold cursor-pointer"
           >
-            ✕
+            <AppIcon icon={X} />
           </button>
         </div>
       )}
@@ -833,7 +838,13 @@ export default function CustomerManagementPage() {
                           </div>
                           <div>
                             <div className="font-bold text-slate-800 flex items-center gap-1.5">
-                              <span>{c.fullName}</span>
+                              <button
+                                type="button"
+                                onClick={() => navigate(`${profileBasePath}/${c.id}`)}
+                                className="text-blue-700 hover:underline focus:outline-none focus:ring-2 focus:ring-blue-400 rounded cursor-pointer"
+                              >
+                                {c.fullName}
+                              </button>
                               {c.status === 'LOCKED' && (
                                 <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">
                                   ĐÃ KHÓA
@@ -841,11 +852,11 @@ export default function CustomerManagementPage() {
                               )}
                             </div>
                             <div className="text-xs text-slate-500 mt-0.5">
-                              📞{' '}
+                              <AppIcon icon={Phone} />{' '}
                               <strong className="text-slate-700">
                                 {c.phone}
                               </strong>{' '}
-                              {c.email ? `• ✉️ ${c.email}` : ''}
+                              {c.email ? `• ${c.email}` : ''}
                             </div>
                           </div>
                         </div>
@@ -872,7 +883,7 @@ export default function CustomerManagementPage() {
                                 : 'bg-rose-50 text-rose-700'
                           }`}
                         >
-                          ★ {c.reputationScore.toFixed(1)}
+                          <AppIcon icon={Star} /> {c.reputationScore.toFixed(1)}
                         </span>
                       </td>
 
@@ -881,7 +892,7 @@ export default function CustomerManagementPage() {
                           c.activeBookings > 0 ? (
                             <div>
                               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
-                                🟢 {c.activeBookings} ca đang đặt
+                                <AppIcon icon={Circle} /> {c.activeBookings} ca đang đặt
                               </span>
                               <div className="text-[11px] text-slate-500 mt-1">
                                 Bấm "Xử lý đơn" để Check-in / Thu tiền
@@ -894,7 +905,7 @@ export default function CustomerManagementPage() {
                               </span>
                               {c.noShowCount > 0 && (
                                 <div className="text-[11px] text-rose-600 font-semibold mt-0.5">
-                                  ⚠️ {c.noShowCount} lần bỏ kèo
+                                  <AppIcon icon={AlertTriangle} /> {c.noShowCount} lần bỏ kèo
                                 </div>
                               )}
                             </div>
@@ -960,8 +971,8 @@ export default function CustomerManagementPage() {
                           >
                             {perspective === 'STAFF'
                               ? c.activeBookings > 0
-                                ? '🏃 Check-in / Xử lý đơn'
-                                : '📋 Xem lịch sử đặt'
+                                ? 'Check-in / Xử lý đơn'
+                                : 'Xem lịch sử đặt'
                               : 'Lịch sử đặt'}
                           </button>
 
@@ -1029,11 +1040,11 @@ export default function CustomerManagementPage() {
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        📞 <strong>{historyModal.customer.phone}</strong> • ✉️{' '}
+                        <AppIcon icon={Phone} /> <strong>{historyModal.customer.phone}</strong> • <AppIcon icon={Mail} />{' '}
                         {historyModal.customer.email || 'Chưa cập nhật email'} •
                         Uy tín:{' '}
                         <strong className="text-amber-600">
-                          ★ {historyModal.customer.reputationScore}
+                          <AppIcon icon={Star} /> {historyModal.customer.reputationScore}
                         </strong>
                       </p>
                     </div>
@@ -1056,7 +1067,7 @@ export default function CustomerManagementPage() {
                       onClick={() => setHistoryModal(null)}
                       className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold cursor-pointer"
                     >
-                      ✕
+                      <AppIcon icon={X} />
                     </button>
                   </div>
                 </div>
@@ -1097,14 +1108,14 @@ export default function CustomerManagementPage() {
                 {/* Chọn phương thức thanh toán khi thu tiền tại quầy */}
                 <div className="bg-slate-50 rounded-2xl px-4 py-2.5 mb-3 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-slate-700">
-                    💳 Phương thức thanh toán khi bấm "Thu tiền & Hoàn tất":
+                    <AppIcon icon={CreditCard} /> Phương thức thanh toán khi bấm "Thu tiền & Hoàn tất":
                   </span>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {[
-                      { id: 'CASH', label: '💵 Tiền mặt tại quầy' },
-                      { id: 'BANK_TRANSFER', label: '🏦 Chuyển khoản VietQR' },
-                      { id: 'MOMO', label: '📱 Ví MoMo' },
-                      { id: 'VNPAY', label: '💳 Ví VNPay' },
+                      { id: 'CASH', label: 'Tiền mặt tại quầy' },
+                      { id: 'BANK_TRANSFER', label: 'Chuyển khoản VietQR' },
+                      { id: 'MOMO', label: 'Ví MoMo' },
+                      { id: 'VNPAY', label: 'Ví VNPay' },
                     ].map((pm) => (
                       <button
                         key={pm.id}
@@ -1233,7 +1244,7 @@ export default function CustomerManagementPage() {
                                       }
                                       className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold cursor-pointer"
                                     >
-                                      ✓ Xác nhận
+                                      <AppIcon icon={Check} /> Xác nhận
                                     </button>
                                   )}
 
@@ -1251,7 +1262,7 @@ export default function CustomerManagementPage() {
                                       }
                                       className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
                                     >
-                                      🏃 Check-in
+                                      <AppIcon icon={Activity} /> Check-in
                                     </button>
                                   )}
 
@@ -1270,7 +1281,7 @@ export default function CustomerManagementPage() {
                                       }
                                       className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold cursor-pointer"
                                     >
-                                      💰 Thu tiền & Hoàn tất
+                                      <AppIcon icon={Banknote} /> Thu tiền & Hoàn tất
                                     </button>
                                   )}
 
@@ -1333,7 +1344,7 @@ export default function CustomerManagementPage() {
                 onClick={() => setQuickBookCust(null)}
                 className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold cursor-pointer"
               >
-                ✕
+                <AppIcon icon={X} />
               </button>
             </div>
 

@@ -749,7 +749,7 @@ export default function SportManagementPage() {
                                               key={idx}
                                               className="px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200 text-[10px] text-slate-600"
                                             >
-                                              ✓ {u}
+                                              {u}
                                             </span>
                                           ))}
                                         </div>
@@ -849,7 +849,7 @@ export default function SportManagementPage() {
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                 className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 disabled:opacity-40 cursor-pointer"
               >
-                ← Trang trước
+                Trang trước
               </button>
 
               {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((page) => (
@@ -873,7 +873,7 @@ export default function SportManagementPage() {
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                 className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 disabled:opacity-40 cursor-pointer"
               >
-                Trang sau →
+                Trang sau 
               </button>
             </div>
           </div>
@@ -893,7 +893,7 @@ export default function SportManagementPage() {
                 onClick={() => setIsModalOpen(false)}
                 className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
               >
-                ✕
+                
               </button>
             </div>
 

@@ -252,6 +252,7 @@ export default function LoginPage() {
           </h1>
 
           <p className="mt-5 text-sm sm:text-base text-slate-200/90 font-medium flex items-center flex-wrap gap-2.5 drop-shadow">
+            <span className="text-cyan-400 text-xs">•</span>
             <span>Đặt sân nhanh chóng</span>
             <span className="text-cyan-400 text-xs">•</span>
             <span>Kết nối cộng đồng</span>

@@ -518,6 +518,30 @@ export async function runSprint2Migration() {
         EXEC sp_executesql @txChkSql;
       END
     END
+
+    -- Hồ sơ cá nhân người chơi: giới tính, ngày sinh, địa chỉ, môn thể thao yêu thích
+    IF EXISTS (SELECT * FROM sys.tables WHERE name = 'users')
+    BEGIN
+      IF COL_LENGTH('dbo.users', 'gender') IS NULL
+      BEGIN
+        ALTER TABLE [dbo].[users] ADD [gender] VARCHAR(10) NULL;
+      END
+
+      IF COL_LENGTH('dbo.users', 'date_of_birth') IS NULL
+      BEGIN
+        ALTER TABLE [dbo].[users] ADD [date_of_birth] DATE NULL;
+      END
+
+      IF COL_LENGTH('dbo.users', 'address') IS NULL
+      BEGIN
+        ALTER TABLE [dbo].[users] ADD [address] NVARCHAR(255) NULL;
+      END
+
+      IF COL_LENGTH('dbo.users', 'favorite_sports') IS NULL
+      BEGIN
+        ALTER TABLE [dbo].[users] ADD [favorite_sports] NVARCHAR(255) NULL;
+      END
+    END
   `);
 
   // Đồng bộ dữ liệu khách hàng từ các đơn đặt sân đã có sang bảng [customers]

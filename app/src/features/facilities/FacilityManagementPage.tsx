@@ -16,6 +16,7 @@ import {
 import { getOwnerSportsApi, type SportItem } from '../sports/sport.api';
 import CourtPricingModal from './CourtPricingModal';
 import { useAuthStore } from '../../shared/stores/authStore';
+import { AlertTriangle, Check, LayoutGrid, MapPin, Plus, Search, Wallet, Wrench, X } from 'lucide-react';
 import { useNavigate } from 'react-router';
 
 /**
@@ -527,9 +528,7 @@ export default function FacilityManagementPage() {
       {/* Toast thông báo nổi */}
       {toastMsg && (
         <div className="fixed top-5 right-5 z-50 flex items-center gap-2 px-5 py-3 bg-emerald-600 text-white rounded-2xl shadow-2xl animate-fade-in font-semibold text-xs">
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-          </svg>
+          <Check className="w-4 h-4" />
           <span>{toastMsg}</span>
         </div>
       )}
@@ -542,23 +541,17 @@ export default function FacilityManagementPage() {
       )}
 
       {/* 1. THANH ĐIỀU KHIỂN TRUNG TÂM (Gộp Header + Tab Điều hướng + Chuyển tài khoản Test + KPI Gọn Gàng) */}
-      <div className="shrink-0 bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 flex flex-col gap-4">
+      <div className="shrink-0 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 flex flex-col gap-3">
         {/* Hàng 1: Tiêu đề + Tab chuyển trang + Nút thêm cơ sở */}
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3.5 pb-4 border-b border-slate-100">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <div>
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-xl md:text-2xl font-extrabold text-slate-900 tracking-tight">
-                  Quản Lý Cơ Sở Sân & Sân Con
-                </h1>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">
-                  WBS 3.1
-                </span>
-              </div>
+              <h1 className="text-xl md:text-2xl font-extrabold text-slate-900 tracking-tight">
+                Quản Lý Cơ Sở Sân & Sân Con
+              </h1>
               <p className="text-xs text-slate-500 mt-0.5">
-                Đang quản lý dưới quyền chủ sân:{' '}
-                <strong className="text-slate-800">{user?.fullName || 'Chủ sân SportLink'}</strong>{' '}
-                {user?.email && <span className="text-emerald-600 font-mono">({user.email})</span>}
+                Chủ sân:{' '}
+                <strong className="text-slate-800">{user?.fullName || 'SportLink'}</strong>
               </p>
             </div>
           </div>
@@ -571,9 +564,7 @@ export default function FacilityManagementPage() {
               onClick={() => navigate('/owner/sports')}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all cursor-pointer"
             >
-              <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h16M4 18h16" />
-              </svg>
+              <LayoutGrid className="w-4 h-4 text-slate-500" />
               <span>Danh mục Môn thể thao</span>
             </button>
 
@@ -583,79 +574,52 @@ export default function FacilityManagementPage() {
               onClick={handleOpenCreateFacility}
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold rounded-xl shadow-md shadow-emerald-500/20 transition-all cursor-pointer"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M12 4v16m8-8H4" />
-              </svg>
+              <Plus className="w-4 h-4" />
               <span>Thêm cơ sở mới</span>
             </button>
           </div>
         </div>
 
         {/* Hàng 2: 4 Thẻ KPI Gọn Gàng (Inline Horizontal Strip) */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200/70">
-            <div>
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-                Cơ sở của bạn
-              </span>
-              <span className="text-[11px] text-slate-400">Địa điểm thuộc sở hữu</span>
-            </div>
-            <span className="text-2xl font-black text-slate-900">{stats.totalFac}</span>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="flex items-baseline justify-between px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+              Cơ sở
+            </span>
+            <span className="text-lg font-bold text-slate-900">{stats.totalFac}</span>
           </div>
-
-          <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-emerald-50/50 border border-emerald-200/70">
-            <div>
-              <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider block">
-                Cơ sở đang mở
-              </span>
-              <span className="text-[11px] text-emerald-600/80">Đang nhận đặt lịch</span>
-            </div>
-            <span className="text-2xl font-black text-emerald-600">{stats.activeFac}</span>
+          <div className="flex items-baseline justify-between px-3.5 py-2.5 rounded-xl bg-emerald-50/60 border border-emerald-200/70">
+            <span className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wide">
+              Đang mở
+            </span>
+            <span className="text-lg font-bold text-emerald-600">{stats.activeFac}</span>
           </div>
-
-          <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200/70">
-            <div>
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-                Tổng sân con
-              </span>
-              <span className="text-[11px] text-slate-400">Sân 1, Sân 2, Sân 3...</span>
-            </div>
-            <span className="text-2xl font-black text-slate-900">{stats.totalCourts}</span>
+          <div className="flex items-baseline justify-between px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+              Tổng sân con
+            </span>
+            <span className="text-lg font-bold text-slate-900">{stats.totalCourts}</span>
           </div>
-
-          <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-teal-50/50 border border-teal-200/70">
-            <div>
-              <span className="text-[11px] font-bold text-teal-700 uppercase tracking-wider block">
-                Sân con hoạt động
-              </span>
-              <span className="text-[11px] text-teal-600/80">Sẵn sàng phục vụ</span>
-            </div>
-            <span className="text-2xl font-black text-teal-600">{stats.activeCourts}</span>
+          <div className="flex items-baseline justify-between px-3.5 py-2.5 rounded-xl bg-teal-50/60 border border-teal-200/70">
+            <span className="text-[11px] font-semibold text-teal-700 uppercase tracking-wide">
+              Sân đang hoạt động
+            </span>
+            <span className="text-lg font-bold text-teal-600">{stats.activeCourts}</span>
           </div>
         </div>
       </div>
 
       {/* 2. BỐ CỤC CHÍNH CÂN ĐỐI: CỘT TRÁI (4/12 - Danh sách Cơ sở) & CỘT PHẢI (8/12 - Chi tiết Sân con) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 items-start">
         {/* ==================== CỘT TRÁI (4/12): DANH SÁCH CƠ SỞ ĐỊA ĐIỂM ==================== */}
-        <div className="lg:col-span-4 flex flex-col gap-3.5 bg-white p-4 md:p-5 rounded-3xl border border-slate-200/80 shadow-sm">
+        <div className="lg:col-span-4 flex flex-col gap-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
           <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-            <div>
-              <h2 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
-                1. Cơ sở của tôi ({filteredFacilities.length})
-              </h2>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Chọn 1 cơ sở để quản lý các sân con bên trong
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleOpenCreateFacility}
-              className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer shrink-0"
-            >
-              + Thêm cơ sở
-            </button>
+            <h2 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+              Cơ sở của tôi ({filteredFacilities.length})
+            </h2>
+            <span className="text-[11px] font-semibold text-slate-400">
+              {stats.totalCourts} sân con
+            </span>
           </div>
 
           {/* Thanh tìm kiếm & lọc cơ sở gọn trên 1 hàng */}
@@ -795,25 +759,7 @@ export default function FacilityManagementPage() {
                         {fac.name}
                       </h3>
                       <p className="text-xs text-slate-500 mt-1 flex items-start gap-1.5">
-                        <svg
-                          className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
-                          />
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
-                          />
-                        </svg>
+                        <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
                         <span className="line-clamp-1">{fac.address}</span>
                       </p>
                     </div>
@@ -896,7 +842,7 @@ export default function FacilityManagementPage() {
 
         {/* ==================== CỘT PHẢI (8/12): DANH SÁCH SÂN CON CỦA CƠ SỞ ĐANG CHỌN ==================== */}
         <div className="lg:col-span-8 flex flex-col gap-4">
-          <div className="bg-white p-5 md:p-6 rounded-3xl border border-slate-200/80 shadow-sm">
+          <div className="bg-white p-4 md:p-5 rounded-2xl border border-slate-200/80 shadow-sm">
             {selectedFacility ? (
               <>
                 {/* Header thông tin Cơ sở đang chọn hoặc Toàn bộ cơ sở */}
@@ -906,7 +852,7 @@ export default function FacilityManagementPage() {
                       <>
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
-                            2. Tất cả cơ sở của bạn ({facilities.length} cơ sở)
+                            Tất cả cơ sở của bạn ({facilities.length} cơ sở)
                           </span>
                           <span className="text-xs text-slate-500 font-medium">
                             • Tổng cộng: <strong className="text-emerald-700">{stats.totalCourts} sân con</strong> (Đủ 6 môn thể thao)
@@ -923,7 +869,7 @@ export default function FacilityManagementPage() {
                       <>
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
-                            2. Cơ sở đang chọn
+                            Cơ sở đang chọn
                           </span>
                           <span className="text-xs text-slate-400 font-mono">
                             Mã cơ sở: #{selectedFacility.facility_id}
@@ -939,19 +885,7 @@ export default function FacilityManagementPage() {
                           {selectedFacility.name}
                         </h3>
                         <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
-                          <svg
-                            className="w-3.5 h-3.5 text-emerald-600 shrink-0"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
-                            />
-                          </svg>
+                          <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                           <span>{selectedFacility.address}</span>
                         </p>
 
@@ -969,9 +903,7 @@ export default function FacilityManagementPage() {
                     onClick={() => handleOpenCreateCourt(selectedFacility)}
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold rounded-xl shadow-md shadow-emerald-600/20 transition-all cursor-pointer shrink-0"
                   >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M12 4v16m8-8H4" />
-                    </svg>
+                    <Plus className="w-4 h-4" />
                     <span>Thêm sân con mới</span>
                   </button>
                 </div>
@@ -980,9 +912,7 @@ export default function FacilityManagementPage() {
                 <div className="mt-4 flex flex-col xl:flex-row gap-2.5 items-stretch xl:items-center justify-between bg-slate-50 p-3 rounded-2xl border border-slate-200/70">
                   <div className="relative flex-1">
                     <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                      </svg>
+                      <Search className="w-3.5 h-3.5" />
                     </span>
                     <input
                       type="text"
@@ -1098,7 +1028,7 @@ export default function FacilityManagementPage() {
                         return (
                           <div
                             key={court.court_id}
-                            className={`p-5 rounded-2xl border border-slate-200/90 bg-white hover:shadow-md transition-all flex flex-col justify-between ${spVis.cardAccent}`}
+                            className={`p-4 rounded-xl border border-slate-200/90 bg-white hover:shadow-md transition-all flex flex-col justify-between ${spVis.cardAccent}`}
                           >
                             <div>
                               {/* Dòng 1: Loại môn thể thao & Trạng thái hoạt động */}
@@ -1132,7 +1062,7 @@ export default function FacilityManagementPage() {
                                     {isCourtActive
                                       ? 'Đang mở đặt lịch'
                                       : court.status === 'MAINTENANCE'
-                                        ? '🔧 Đang bảo trì'
+                                        ? 'Đang bảo trì'
                                         : 'Ngừng hoạt động'}
                                   </span>
                                 </span>
@@ -1143,8 +1073,8 @@ export default function FacilityManagementPage() {
                                 {court.court_name}
                               </h5>
                               {court.facility_name && (
-                                <p className="text-[11px] font-semibold text-teal-700 mt-1 flex items-center gap-1">
-                                  <span>📍 Thuộc:</span>
+                                <p className="text-[11px] font-medium text-slate-500 mt-1 flex items-center gap-1.5">
+                                  <MapPin className="w-3.5 h-3.5 shrink-0 text-slate-400" />
                                   <span className="truncate">{court.facility_name}</span>
                                 </p>
                               )}
@@ -1166,7 +1096,7 @@ export default function FacilityManagementPage() {
                                       key={idx}
                                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100/90 text-slate-700 text-[11px] font-medium border border-slate-200/60"
                                     >
-                                      <span className="text-emerald-600 font-bold">✓</span>
+                                      <Check className="w-3 h-3 text-emerald-600" />
                                       <span>{util}</span>
                                     </span>
                                   ))}
@@ -1175,7 +1105,7 @@ export default function FacilityManagementPage() {
                             </div>
 
                             {/* Chân thẻ: Mã sân + Sức chứa bên trái, Nút thao tác bên phải (Không bị cắt chữ) */}
-                            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
                               <div className="flex items-center gap-2 text-xs text-slate-500">
                                 <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-mono text-[11px] font-semibold">
                                   Mã #{court.court_id}
@@ -1193,9 +1123,10 @@ export default function FacilityManagementPage() {
                                     setPricingCourt(court);
                                     setIsPricingModalOpen(true);
                                   }}
-                                  className="px-3 py-1.5 text-xs font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200/80 rounded-xl transition-colors cursor-pointer flex items-center gap-1"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
                                 >
-                                  <span>💰 Cấu hình giá</span>
+                                  <Wallet className="w-3.5 h-3.5 text-slate-500" />
+                                  Cấu hình giá
                                 </button>
                                 <button
                                   type="button"
@@ -1208,17 +1139,19 @@ export default function FacilityManagementPage() {
                                   <button
                                     type="button"
                                     onClick={() => handleOpenCourtStatusModal(court, 'MAINTENANCE')}
-                                    className="px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200"
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200"
                                   >
-                                    🔧 Bảo trì
+                                    <Wrench className="w-3.5 h-3.5" />
+                                    Bảo trì
                                   </button>
                                 ) : (
                                   <button
                                     type="button"
                                     onClick={() => handleOpenCourtStatusModal(court, 'ACTIVE')}
-                                    className="px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200"
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200"
                                   >
-                                    ✓ Mở hoạt động
+                                    <Check className="w-3.5 h-3.5" />
+                                    Mở hoạt động
                                   </button>
                                 )}
                                 <button
@@ -1267,7 +1200,7 @@ export default function FacilityManagementPage() {
                           onClick={() => setCourtPage((p) => Math.max(1, p - 1))}
                           className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700 disabled:opacity-40 cursor-pointer shadow-2xs"
                         >
-                          ← Trang trước
+                          Trang trước
                         </button>
                         {Array.from({ length: totalCourtPages }, (_, i) => i + 1).map((p) => (
                           <button
@@ -1289,7 +1222,7 @@ export default function FacilityManagementPage() {
                           onClick={() => setCourtPage((p) => Math.min(totalCourtPages, p + 1))}
                           className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700 disabled:opacity-40 cursor-pointer shadow-2xs"
                         >
-                          Trang sau →
+                          Trang sau 
                         </button>
                       </div>
                     </div>
@@ -1323,7 +1256,7 @@ export default function FacilityManagementPage() {
                 onClick={() => setIsFacModalOpen(false)}
                 className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -1430,7 +1363,7 @@ export default function FacilityManagementPage() {
                 onClick={() => setIsCourtModalOpen(false)}
                 className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -1585,7 +1518,7 @@ export default function FacilityManagementPage() {
               {statusConfirmModal.targetStatus === 'ACTIVE'
                 ? 'Xác nhận mở hoạt động trở lại'
                 : statusConfirmModal.targetStatus === 'MAINTENANCE'
-                  ? '🔧 Chuyển sân sang trạng thái Bảo trì'
+                  ? 'Chuyển sân sang trạng thái Bảo trì'
                   : 'Xác nhận tạm ngừng hoạt động'}
             </h3>
             <p className="text-sm text-slate-500 mt-1.5 leading-relaxed">
@@ -1625,8 +1558,9 @@ export default function FacilityManagementPage() {
                   ) : affectedBookings.length > 0 ? (
                     <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="font-extrabold text-rose-800">
-                          ⚠️ Cảnh báo: Có {affectedBookings.length} đơn đặt sân sắp tới bị ảnh hưởng!
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-rose-800">
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                          Cảnh báo: có {affectedBookings.length} đơn đặt sân sắp tới bị ảnh hưởng
                         </span>
                       </div>
                       <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
@@ -1663,8 +1597,9 @@ export default function FacilityManagementPage() {
                       </label>
                     </div>
                   ) : (
-                    <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-semibold">
-                      ✓ Không có đơn đặt sân nào sắp tới bị ảnh hưởng bởi đợt bảo trì này.
+                    <div className="flex items-center gap-2 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-semibold">
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                      Không có đơn đặt sân nào sắp tới bị ảnh hưởng bởi đợt bảo trì này.
                     </div>
                   )}
                 </div>

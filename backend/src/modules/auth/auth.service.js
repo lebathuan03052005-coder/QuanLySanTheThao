@@ -19,6 +19,8 @@ async function ensureUserProfileColumns(pool) {
         ALTER TABLE [dbo].[users] ADD [gender] NVARCHAR(20) NULL;
       IF COL_LENGTH('dbo.users', 'dob') IS NULL
         ALTER TABLE [dbo].[users] ADD [dob] DATE NULL;
+      IF COL_LENGTH('dbo.users', 'date_of_birth') IS NULL
+        ALTER TABLE [dbo].[users] ADD [date_of_birth] DATE NULL;
       IF COL_LENGTH('dbo.users', 'address') IS NULL
         ALTER TABLE [dbo].[users] ADD [address] NVARCHAR(255) NULL;
       IF COL_LENGTH('dbo.users', 'bio') IS NULL
@@ -536,7 +538,8 @@ export async function getUserById(userId) {
     .input('id', userId)
     .query(`
       SELECT user_id, full_name, phone, email, role, avatar_url, reputation_score,
-             status, gender, dob, address, bio, favorite_sports, created_at
+             status, gender, dob, address, bio, favorite_sports, created_at,
+             CONVERT(VARCHAR(10), date_of_birth, 23) AS date_of_birth
       FROM users
       WHERE user_id = @id
     `);
@@ -609,14 +612,13 @@ export async function getUserById(userId) {
     status: user.status || 'ACTIVE',
     gender: user.gender || '',
     dob: dobStr,
+    dateOfBirth: user.date_of_birth || dobStr,
     address: user.address || '',
     bio: user.bio || '',
-    favoriteSports: user.favorite_sports
-      ? String(user.favorite_sports)
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : ['Bóng đá', 'Cầu lông', 'Pickleball'],
+    favoriteSports: String(user.favorite_sports || '')
+      .split(',')
+      .map((v) => Number(String(v).trim()))
+      .filter((v) => Number.isFinite(v) && v > 0),
     createdAt: user.created_at,
     stats,
   };
@@ -664,9 +666,10 @@ export async function updateProfile(userId, data = {}) {
   }
 
   const gender = data.gender !== undefined ? String(data.gender).trim() : current.gender;
+  const dobInput = data.dateOfBirth !== undefined ? data.dateOfBirth : data.dob;
   const dob =
-    data.dob !== undefined && String(data.dob).trim() !== ''
-      ? String(data.dob).trim()
+    dobInput !== undefined && String(dobInput).trim() !== ''
+      ? String(dobInput).trim().slice(0, 10)
       : null;
   const address =
     data.address !== undefined ? String(data.address).trim() : current.address;
@@ -674,7 +677,7 @@ export async function updateProfile(userId, data = {}) {
 
   let favSportsStr = '';
   if (Array.isArray(data.favoriteSports)) {
-    favSportsStr = data.favoriteSports.map((s) => String(s).trim()).filter(Boolean).join(', ');
+    favSportsStr = [...new Set(data.favoriteSports.map((s) => String(s).trim()).filter(Boolean))].join(',');
   } else if (typeof data.favoriteSports === 'string') {
     favSportsStr = data.favoriteSports.trim();
   } else {
@@ -697,6 +700,7 @@ export async function updateProfile(userId, data = {}) {
           phone = @phone,
           gender = @gender,
           dob = @dob,
+          date_of_birth = CASE WHEN @dob IS NULL THEN NULL ELSE CAST(@dob AS DATE) END,
           address = @address,
           bio = @bio,
           favorite_sports = @favoriteSports

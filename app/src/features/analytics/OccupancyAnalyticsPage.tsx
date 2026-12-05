@@ -3,6 +3,8 @@ import {
   fetchOccupancyAnalyticsApi,
   type OccupancyAnalyticsResponse,
 } from './analytics.api';
+import AppIcon from '../../shared/components/AppIcon';
+import { AlertTriangle, ArrowRight, Flame, Landmark, Lightbulb, PieChart, TrendingDown, X } from 'lucide-react';
 
 function formatVnd(amount: number): string {
   return `${Math.round(amount || 0).toLocaleString('vi-VN')}đ`;
@@ -69,7 +71,7 @@ export default function OccupancyAnalyticsPage() {
             </span>
             {data && (
               <span className="text-xs text-slate-400">
-                Phân tích {data.numDays} ngày ({formatDateVi(data.startDate)} →{' '}
+                Phân tích {data.numDays} ngày ({formatDateVi(data.startDate)} <AppIcon icon={ArrowRight} />{' '}
                 {formatDateVi(data.endDate)})
               </span>
             )}
@@ -78,7 +80,7 @@ export default function OccupancyAnalyticsPage() {
             Thống Kê Tỷ Lệ Lấp Đầy Sân & Khung Giờ Vắng Khách
           </h1>
           <p className="text-xs md:text-sm text-slate-500 mt-0.5">
-            Biểu đồ nhiệt (Heatmap) mật độ đặt sân theo khung giờ × thứ trong tuần và gợi ý giảm giá / cáp kèo cho các khung giờ vắng (&lt; 30%).
+            Biểu đồ nhiệt (Heatmap) mật độ đặt sân theo khung giờ <AppIcon icon={X} /> thứ trong tuần và gợi ý giảm giá / cáp kèo cho các khung giờ vắng (&lt; 30%).
           </p>
         </div>
 
@@ -134,7 +136,7 @@ export default function OccupancyAnalyticsPage() {
                 }}
                 className="text-rose-500 font-bold ml-1 cursor-pointer"
               >
-                ✕
+                <AppIcon icon={X} />
               </button>
             )}
           </div>
@@ -144,7 +146,7 @@ export default function OccupancyAnalyticsPage() {
             onChange={(e) => setSelectedCourtId(e.target.value)}
             className="bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-blue-500"
           >
-            <option value="ALL">🏟️ Tất cả sân thể thao</option>
+            <option value="ALL">Tất cả sân thể thao</option>
             {data?.courts.map((c) => (
               <option key={c.courtId} value={String(c.courtId)}>
                 {c.courtName} ({c.sportName})
@@ -156,7 +158,7 @@ export default function OccupancyAnalyticsPage() {
 
       {errorMsg && (
         <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-2xl text-xs md:text-sm">
-          ⚠️ {errorMsg}
+          <AppIcon icon={AlertTriangle} /> {errorMsg}
         </div>
       )}
 
@@ -182,7 +184,7 @@ export default function OccupancyAnalyticsPage() {
                 </p>
               </div>
               <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg font-bold">
-                📊
+                <AppIcon icon={PieChart} />
               </div>
             </div>
 
@@ -195,11 +197,11 @@ export default function OccupancyAnalyticsPage() {
                   {data.summary.peakHourSlot}
                 </p>
                 <p className="text-[11px] text-emerald-600 font-medium mt-1">
-                  🔥 Mật độ đặt sân cao nhất
+                  <AppIcon icon={Flame} /> Mật độ đặt sân cao nhất
                 </p>
               </div>
               <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg font-bold">
-                🔥
+                <AppIcon icon={Flame} />
               </div>
             </div>
 
@@ -212,11 +214,11 @@ export default function OccupancyAnalyticsPage() {
                   {data.summary.quietHourSlot}
                 </p>
                 <p className="text-[11px] text-amber-600 font-medium mt-1">
-                  💡 Cần ưu đãi giá / Mở cáp kèo
+                  <AppIcon icon={Lightbulb} /> Cần ưu đãi giá / Mở cáp kèo
                 </p>
               </div>
               <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg font-bold">
-                📉
+                <AppIcon icon={TrendingDown} />
               </div>
             </div>
 
@@ -234,7 +236,7 @@ export default function OccupancyAnalyticsPage() {
                 </p>
               </div>
               <div className="w-11 h-11 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg font-bold">
-                🏟️
+                <AppIcon icon={Landmark} />
               </div>
             </div>
           </div>
@@ -244,7 +246,7 @@ export default function OccupancyAnalyticsPage() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-4">
               <div>
                 <h2 className="text-base font-bold text-slate-800">
-                  Biểu Đồ Nhiệt (Heatmap) Tỷ Lệ Lấp Đầy Theo Khung Giờ × Thứ Trong Tuần
+                  Biểu Đồ Nhiệt (Heatmap) Tỷ Lệ Lấp Đầy Theo Khung Giờ <AppIcon icon={X} /> Thứ Trong Tuần
                 </h2>
                 <p className="text-xs text-slate-400">
                   Màu càng đậm thể hiện khung giờ càng đông khách đặt sân; ô màu vàng/xám là khung giờ vắng khách (&lt; 30%).
@@ -422,7 +424,7 @@ export default function OccupancyAnalyticsPage() {
                       </span>
                     </div>
                     <p className="text-xs text-slate-600 flex items-center gap-1.5">
-                      <span>💡</span>
+                      <span><AppIcon icon={Lightbulb} /></span>
                       <span>{q.suggestion}</span>
                     </p>
                   </div>

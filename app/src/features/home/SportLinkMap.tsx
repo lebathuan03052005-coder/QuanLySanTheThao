@@ -10,6 +10,8 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Link } from 'react-router';
 import { formatCurrency } from '../../shared/utils/format';
+import AppIcon from '../../shared/components/AppIcon';
+import { ArrowRight, Info, MapPin, X } from 'lucide-react';
 
 // --- Fix icon mặc định của Leaflet bị mất khi dùng với Vite/Webpack ---
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)._getIconUrl;
@@ -76,7 +78,7 @@ function createUserIcon(): L.DivIcon {
           box-shadow:0 2px 12px rgba(29,78,216,0.5),0 0 0 3px rgba(29,78,216,0.2);
           display:flex;align-items:center;justify-content:center;
           font-size:16px;
-        ">◎</div>
+        "></div>
       </div>
       <style>
         @keyframes sportlink-ping {
@@ -200,7 +202,7 @@ export default function SportLinkMap({
   const DEFAULT_CENTER: [number, number] = [10.855, 106.782];
   const DEFAULT_ZOOM = 13;
 
-  // Khi chọn facility từ cột trái → fly đến vị trí đó + mở popup
+  // Khi chọn facility từ cột trái <AppIcon icon={ArrowRight} /> fly đến vị trí đó + mở popup
   useEffect(() => {
     if (selectedFacilityId == null) return;
     const fac = facilities.find((f) => f.facility_id === selectedFacilityId);
@@ -269,8 +271,8 @@ export default function SportLinkMap({
       {/* Thông báo GPS */}
       {locMsg && (
         <div className="mt-2 py-1.5 px-3 rounded-lg bg-blue-50 text-blue-700 text-xs font-medium border border-blue-200 flex items-center justify-between">
-          <span>ℹ️ {locMsg}</span>
-          <button onClick={() => setLocMsg(null)} className="text-blue-400 hover:text-blue-600 ml-2 text-xs">✕</button>
+          <span><AppIcon icon={Info} /> {locMsg}</span>
+          <button onClick={() => setLocMsg(null)} className="text-blue-400 hover:text-blue-600 ml-2 text-xs"><AppIcon icon={X} /></button>
         </div>
       )}
 
@@ -305,7 +307,7 @@ export default function SportLinkMap({
               <Marker position={userLatLng} icon={userIcon}>
                 <Popup>
                   <div style={{ minWidth: 150, fontFamily: 'sans-serif' }}>
-                    <strong style={{ fontSize: 13 }}>📍 Vị trí của bạn</strong>
+                    <strong style={{ fontSize: 13 }}><AppIcon icon={MapPin} /> Vị trí của bạn</strong>
                     <p style={{ fontSize: 11, color: '#666', margin: '4px 0 0' }}>
                       {userLatLng[0].toFixed(5)}°N, {userLatLng[1].toFixed(5)}°E
                     </p>
@@ -345,7 +347,7 @@ export default function SportLinkMap({
                       </span>
                       {dist !== null && (
                         <span style={{ float: 'right', fontSize: 10, fontWeight: 700, background: '#f3f4f6', borderRadius: 4, padding: '1px 6px', color: '#374151' }}>
-                          📍 {dist} km
+                          <AppIcon icon={MapPin} /> {dist} km
                         </span>
                       )}
                     </div>
@@ -388,7 +390,7 @@ export default function SportLinkMap({
                           textDecoration: 'none',
                         }}
                       >
-                        Xem chi tiết →
+                        Xem chi tiết <AppIcon icon={ArrowRight} />
                       </Link>
                     </div>
                   </div>
