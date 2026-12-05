@@ -59,6 +59,7 @@ export default function App() {
           <Route path="courts" element={<CourtListPage />} />
           <Route path="bookings" element={<PlayerBookingsPage />} />
           <Route path="matches" element={<MatchListPage />} />
+          <Route path="matches/create" element={<MatchListPage openCreateOnLoad />} />
           <Route path="matches/:id" element={<MatchListPage />} />
           <Route path="news" element={<div className="p-8 text-center text-gray-500">Khu vực tin tức thể thao SportLink</div>} />
         </Route>

@@ -518,6 +518,124 @@ export async function runSprint2Migration() {
         EXEC sp_executesql @txChkSql;
       END
     END
+
+    -- 7. Mở rộng Schema Sprint 4 (WBS 5.1 & 5.2 - S4-01, S4-02, S4-04, S4-05, S4-07): Cáp kèo & Tự động Giữ/Xác nhận/Giải phóng sân
+    IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'matches')
+    BEGIN
+      CREATE TABLE [dbo].[matches] (
+        [match_id] INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        [creator_id] INT NOT NULL,
+        [sport_id] INT NOT NULL,
+        [court_id] INT NULL,
+        [team_id] INT NULL,
+        [match_type] VARCHAR(20) NOT NULL DEFAULT 'FIND_PLAYER',
+        [title] NVARCHAR(200) NULL,
+        [description] NVARCHAR(1000) NULL,
+        [booking_date] DATE NULL,
+        [start_clock] VARCHAR(8) NULL,
+        [end_clock] VARCHAR(8) NULL,
+        [start_time] DATETIME NOT NULL,
+        [end_time] DATETIME NOT NULL,
+        [max_players] INT NOT NULL DEFAULT 4,
+        [current_players] INT NULL DEFAULT 1,
+        [total_court_cost] DECIMAL(18,2) NULL,
+        [estimated_cost_per_person] DECIMAL(18,2) NULL,
+        [cost_split_type] VARCHAR(30) NOT NULL DEFAULT 'EQUAL',
+        [level] NVARCHAR(50) NULL,
+        [contact_phone] VARCHAR(20) NULL,
+        [team_name] NVARCHAR(120) NULL,
+        [opponent_team_name] NVARCHAR(120) NULL,
+        [hold_minutes] INT NOT NULL DEFAULT 60,
+        [status] VARCHAR(20) NULL DEFAULT 'OPEN',
+        [cancel_reason] NVARCHAR(500) NULL,
+        [cancelled_at] DATETIME NULL,
+        [confirmed_at] DATETIME NULL,
+        [expired_at] DATETIME NULL,
+        [created_at] DATETIME DEFAULT GETDATE(),
+        [updated_at] DATETIME DEFAULT GETDATE()
+      );
+    END
+
+    IF EXISTS (SELECT * FROM sys.tables WHERE name = 'matches')
+    BEGIN
+      IF COL_LENGTH('dbo.matches', 'title') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [title] NVARCHAR(200) NULL;
+      IF COL_LENGTH('dbo.matches', 'description') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [description] NVARCHAR(1000) NULL;
+      IF COL_LENGTH('dbo.matches', 'booking_date') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [booking_date] DATE NULL;
+      IF COL_LENGTH('dbo.matches', 'start_clock') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [start_clock] VARCHAR(8) NULL;
+      IF COL_LENGTH('dbo.matches', 'end_clock') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [end_clock] VARCHAR(8) NULL;
+      IF COL_LENGTH('dbo.matches', 'total_court_cost') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [total_court_cost] DECIMAL(18,2) NULL;
+      IF COL_LENGTH('dbo.matches', 'cost_split_type') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [cost_split_type] VARCHAR(30) NOT NULL DEFAULT 'EQUAL';
+      IF COL_LENGTH('dbo.matches', 'contact_phone') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [contact_phone] VARCHAR(20) NULL;
+      IF COL_LENGTH('dbo.matches', 'team_name') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [team_name] NVARCHAR(120) NULL;
+      IF COL_LENGTH('dbo.matches', 'opponent_team_name') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [opponent_team_name] NVARCHAR(120) NULL;
+      IF COL_LENGTH('dbo.matches', 'hold_minutes') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [hold_minutes] INT NOT NULL DEFAULT 60;
+      IF COL_LENGTH('dbo.matches', 'cancel_reason') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [cancel_reason] NVARCHAR(500) NULL;
+      IF COL_LENGTH('dbo.matches', 'cancelled_at') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [cancelled_at] DATETIME NULL;
+      IF COL_LENGTH('dbo.matches', 'confirmed_at') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [confirmed_at] DATETIME NULL;
+      IF COL_LENGTH('dbo.matches', 'expired_at') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [expired_at] DATETIME NULL;
+      IF COL_LENGTH('dbo.matches', 'updated_at') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [updated_at] DATETIME NULL DEFAULT GETDATE();
+
+      -- Mở rộng CHECK constraint trên matches.status để cho phép EXPIRED (S4-07)
+      DECLARE @dropMatchStatusChks NVARCHAR(MAX) = N'';
+      SELECT @dropMatchStatusChks = @dropMatchStatusChks
+        + N'ALTER TABLE [dbo].[matches] DROP CONSTRAINT [' + cc.name + N'];'
+      FROM sys.check_constraints cc
+      WHERE cc.parent_object_id = OBJECT_ID(N'[dbo].[matches]')
+        AND cc.definition LIKE N'%status%';
+
+      IF @dropMatchStatusChks <> N''
+      BEGIN
+        EXEC sp_executesql @dropMatchStatusChks;
+      END
+
+      ALTER TABLE [dbo].[matches] WITH CHECK ADD CONSTRAINT [CK_matches_status]
+      CHECK ([status] IN ('OPEN', 'FULL', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'EXPIRED'));
+    END
+
+    IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'match_participants')
+    BEGIN
+      CREATE TABLE [dbo].[match_participants] (
+        [participant_id] INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        [match_id] INT NOT NULL,
+        [user_id] INT NOT NULL,
+        [team_side] VARCHAR(20) NULL DEFAULT 'TEAM_A',
+        [role] VARCHAR(20) NOT NULL DEFAULT 'PLAYER',
+        [slots_count] INT NOT NULL DEFAULT 1,
+        [join_status] VARCHAR(20) NOT NULL DEFAULT 'JOINED',
+        [join_note] NVARCHAR(300) NULL,
+        [payment_status] VARCHAR(20) NULL DEFAULT 'PENDING',
+        [amount_to_pay] DECIMAL(18,2) NULL,
+        [joined_at] DATETIME DEFAULT GETDATE()
+      );
+    END
+
+    IF EXISTS (SELECT * FROM sys.tables WHERE name = 'match_participants')
+    BEGIN
+      IF COL_LENGTH('dbo.match_participants', 'role') IS NULL
+        ALTER TABLE [dbo].[match_participants] ADD [role] VARCHAR(20) NOT NULL DEFAULT 'PLAYER';
+      IF COL_LENGTH('dbo.match_participants', 'slots_count') IS NULL
+        ALTER TABLE [dbo].[match_participants] ADD [slots_count] INT NOT NULL DEFAULT 1;
+      IF COL_LENGTH('dbo.match_participants', 'join_status') IS NULL
+        ALTER TABLE [dbo].[match_participants] ADD [join_status] VARCHAR(20) NOT NULL DEFAULT 'JOINED';
+      IF COL_LENGTH('dbo.match_participants', 'join_note') IS NULL
+        ALTER TABLE [dbo].[match_participants] ADD [join_note] NVARCHAR(300) NULL;
+    END
   `);
 
   // Đồng bộ dữ liệu khách hàng từ các đơn đặt sân đã có sang bảng [customers]
