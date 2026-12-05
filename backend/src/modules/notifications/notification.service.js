@@ -14,8 +14,9 @@ function normalizeType(type) {
  * @param {{ userId: number, title: string, content: string, type?: string, link?: string | null }} payload
  */
 export async function createNotificationSafe(poolOrNull, { userId, title, content, type = 'SYSTEM', link = null }) {
+  if (userId === null || userId === undefined || userId === '') return null;
   const cleanUserId = Number(userId);
-  if (!cleanUserId || Number.isNaN(cleanUserId)) return null;
+  if (Number.isNaN(cleanUserId) || cleanUserId < 0) return null;
 
   const cleanTitle = String(title || 'Thông báo hệ thống').trim().slice(0, 255);
   const cleanContent = String(content || '').trim();
@@ -62,7 +63,14 @@ export async function createNotificationSafe(poolOrNull, { userId, title, conten
  * Gửi cùng một thông báo tới nhiều người dùng (loại bỏ trùng lặp và ID không hợp lệ).
  */
 export async function createNotificationsForUsers(poolOrNull, userIds = [], payload) {
-  const uniqueIds = [...new Set((userIds || []).map(Number).filter((id) => id > 0 && !Number.isNaN(id)))];
+  const uniqueIds = [
+    ...new Set(
+      (userIds || [])
+        .filter((id) => id !== null && id !== undefined && id !== '')
+        .map(Number)
+        .filter((id) => !Number.isNaN(id) && id >= 0)
+    ),
+  ];
   if (uniqueIds.length === 0) return [];
 
   const results = [];
@@ -77,8 +85,9 @@ export async function createNotificationsForUsers(poolOrNull, userIds = [], payl
  * Lấy danh sách user_id của chủ sân và các nhân viên đang hoạt động được phân công trực sân đó.
  */
 export async function getCourtManagementRecipientIds(poolOrNull, courtId, excludeUserId = null) {
+  if (courtId === null || courtId === undefined || courtId === '') return [];
   const cleanCourtId = Number(courtId);
-  if (!cleanCourtId || Number.isNaN(cleanCourtId)) return [];
+  if (Number.isNaN(cleanCourtId) || cleanCourtId < 0) return [];
 
   try {
     const pool = poolOrNull || (await getPool());
@@ -97,10 +106,13 @@ export async function getCourtManagementRecipientIds(poolOrNull, courtId, exclud
           AND UPPER(ISNULL(u.status, 'ACTIVE')) = 'ACTIVE'
       `);
 
-    const excludeId = excludeUserId ? Number(excludeUserId) : null;
+    const excludeId =
+      excludeUserId !== null && excludeUserId !== undefined && excludeUserId !== ''
+        ? Number(excludeUserId)
+        : null;
     return result.recordset
       .map((r) => Number(r.user_id))
-      .filter((id) => id > 0 && id !== excludeId);
+      .filter((id) => !Number.isNaN(id) && id >= 0 && id !== excludeId);
   } catch {
     return [];
   }
