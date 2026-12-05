@@ -2,13 +2,13 @@ import { create } from 'zustand';
 import {
   deleteNotificationApi,
   fetchNotifications,
-  fetchUnreadNotificationCount,
   markAllNotificationsAsRead,
   markNotificationAsRead,
   type NotificationItem,
 } from '../../features/notifications/notification.api';
 
 interface NotificationState {
+  accountId: number | null;
   notifications: NotificationItem[];
   unreadCount: number;
   total: number;
@@ -22,10 +22,12 @@ interface NotificationState {
   markAllAsRead: () => Promise<void>;
   removeNotification: (notificationId: number) => Promise<void>;
   dismissToast: () => void;
+  setAccountId: (accountId: number | null) => void;
   reset: () => void;
 }
 
 export const useNotificationStore = create<NotificationState>((set, get) => ({
+  accountId: null,
   notifications: [],
   unreadCount: 0,
   total: 0,
@@ -34,6 +36,8 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   toastItem: null,
 
   loadNotifications: async (opts) => {
+    const accountId = get().accountId;
+    if (accountId === null) return;
     set({ loading: true });
     try {
       const res = await fetchNotifications({
@@ -41,6 +45,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
         limit: 25,
         unreadOnly: opts?.unreadOnly,
       });
+      if (get().accountId !== accountId) return;
       set({
         notifications: res.items || [],
         unreadCount: Number(res.unreadCount || 0),
@@ -49,32 +54,29 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
         initialized: true,
       });
     } catch {
-      set({ loading: false });
+      if (get().accountId === accountId) set({ loading: false });
     }
   },
 
   pollUnreadCount: async () => {
     try {
-      const prevCount = get().unreadCount;
+      const accountId = get().accountId;
+      if (accountId === null) return;
       const wasInitialized = get().initialized;
-      const latestCount = await fetchUnreadNotificationCount();
-
-      if (!wasInitialized || latestCount > prevCount) {
-        const res = await fetchNotifications({ page: 1, limit: 25 });
-        const items = res.items || [];
-        const newestUnread = items.find((n) => !n.is_read) || null;
-        set({
-          notifications: items,
-          unreadCount: Number(res.unreadCount || 0),
-          total: Number(res.total || 0),
-          initialized: true,
-          ...(wasInitialized && latestCount > prevCount && newestUnread
-            ? { toastItem: newestUnread }
-            : {}),
-        });
-      } else if (latestCount !== prevCount) {
-        set({ unreadCount: latestCount });
-      }
+      const previousNewestId = get().notifications[0]?.notification_id || 0;
+      const res = await fetchNotifications({ page: 1, limit: 25 });
+      if (get().accountId !== accountId) return;
+      const items = res.items || [];
+      const newestUnread = items.find((n) => !n.is_read) || null;
+      set({
+        notifications: items,
+        unreadCount: Number(res.unreadCount || 0),
+        total: Number(res.total || 0),
+        initialized: true,
+        ...(wasInitialized && newestUnread && newestUnread.notification_id > previousNewestId
+          ? { toastItem: newestUnread }
+          : {}),
+      });
     } catch {
       // Bỏ qua lỗi mạng khi polling ngầm
     }
@@ -125,8 +127,20 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
 
   dismissToast: () => set({ toastItem: null }),
 
+  setAccountId: (accountId) =>
+    set((state) => state.accountId === accountId ? state : ({
+      accountId,
+      notifications: [],
+      unreadCount: 0,
+      total: 0,
+      loading: false,
+      initialized: false,
+      toastItem: null,
+    })),
+
   reset: () =>
     set({
+      accountId: null,
       notifications: [],
       unreadCount: 0,
       total: 0,
