@@ -675,14 +675,29 @@ export async function updateProfile(userId, data = {}) {
     data.address !== undefined ? String(data.address).trim() : current.address;
   const bio = data.bio !== undefined ? String(data.bio).trim() : current.bio;
 
-  let favSportsStr = '';
+  // Môn yêu thích: chuẩn hóa về danh sách sport_id (nhận cả id lẫn tên môn)
+  let favValues;
   if (Array.isArray(data.favoriteSports)) {
-    favSportsStr = [...new Set(data.favoriteSports.map((s) => String(s).trim()).filter(Boolean))].join(',');
+    favValues = data.favoriteSports;
   } else if (typeof data.favoriteSports === 'string') {
-    favSportsStr = data.favoriteSports.trim();
+    favValues = data.favoriteSports.split(',');
   } else {
-    favSportsStr = (current.favoriteSports || []).join(', ');
+    favValues = current.favoriteSports || [];
   }
+
+  const favTokens = favValues.map((v) => String(v).trim()).filter(Boolean);
+  let favSportIds = favTokens;
+  if (favTokens.some((t) => !/^\d+$/.test(t))) {
+    // Có tên môn thể thao → tra cứu sang sport_id để lưu thống nhất
+    const sportsRes = await pool.request().query('SELECT sport_id, sport_name FROM sports');
+    const byName = new Map(
+      sportsRes.recordset.map((r) => [String(r.sport_name || '').trim().toLowerCase(), Number(r.sport_id)])
+    );
+    favSportIds = favTokens
+      .map((t) => (/^\d+$/.test(t) ? Number(t) : byName.get(t.toLowerCase())))
+      .filter((v) => Number.isFinite(v) && v > 0);
+  }
+  const favSportsStr = [...new Set(favSportIds.map((v) => String(v)))].join(',');
 
   await pool
     .request()
