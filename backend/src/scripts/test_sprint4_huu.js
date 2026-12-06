@@ -30,7 +30,7 @@ async function run() {
   const ts = Date.now();
 
   const courtRes = await pool.request().query(`
-    SELECT TOP 1 court_id, owner_id, sport_id FROM courts WHERE status = 'ACTIVE' AND owner_id IS NOT NULL ORDER BY court_id`);
+    SELECT TOP 1 court_id, owner_id, sport_id, facility_id FROM courts WHERE status = 'ACTIVE' AND owner_id IS NOT NULL AND facility_id IS NOT NULL ORDER BY court_id`);
   const court = courtRes.recordset[0];
   if (!court) throw new Error('Không có sân ACTIVE để test.');
   const courtId = Number(court.court_id);
@@ -177,6 +177,37 @@ async function run() {
     let joinExpiredBlocked = false;
     try { await matchService.joinMatch(m3.id, p3); } catch (e) { joinExpiredBlocked = e.statusCode === 400; }
     assert(joinExpiredBlocked, 'S4-07.6: Không thể tham gia kèo đã hết hạn (HTTP 400)');
+
+    // ---------- Chế độ thực tế: Chỉ chọn Cơ sở -> Đủ quân tự động xếp sân trống ----------
+    console.log('\n--- Facility-First: Chỉ chọn cơ sở -> Đủ quân tự động xếp sân ---');
+    const date4 = futureDate(28);
+    const m4 = await matchService.createMatch({
+      hostId: host,
+      courtId: null,
+      facilityId: Number(court.facility_id),
+      sportId,
+      matchType: 'FIND_OPPONENT',
+      teamName: 'FC Hiệp Phú',
+      bookingDate: date4,
+      startClock: '19:00',
+      endClock: '20:30',
+      maxPlayers: 2,
+      autoHoldCourt: false,
+    });
+    matchIds.push(m4.id);
+    assert(
+      m4.courtId === null && Number(m4.facilityId) === Number(court.facility_id) && !m4.bookingId,
+      'S4-01.3: Tạo kèo chỉ chọn Cơ sở (chưa chốt sân cụ thể, chưa tạo đơn đặt sân)'
+    );
+
+    const j4 = await matchService.joinMatch(m4.id, p2, { opponentTeamName: 'FC Thủ Đức' });
+    assert(
+      j4.match.status === 'full' &&
+        j4.match.courtId !== null &&
+        j4.match.bookingStatus === 'CONFIRMED' &&
+        Boolean(j4.autoConfirmedBookingId),
+      'S4-05.7: Kèo chọn Cơ sở khi đủ quân tự động xếp sân trống & chốt đơn CONFIRMED'
+    );
   } finally {
     for (const mid of matchIds) {
       await pool.request().input('m', mid).query(`

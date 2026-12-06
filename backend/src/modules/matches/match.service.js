@@ -99,6 +99,8 @@ export async function ensureMatchSchema(poolOrNull = null) {
           ALTER TABLE [dbo].[matches] ADD [expired_at] DATETIME NULL;
         IF COL_LENGTH('dbo.matches', 'updated_at') IS NULL
           ALTER TABLE [dbo].[matches] ADD [updated_at] DATETIME NULL DEFAULT GETDATE();
+        IF COL_LENGTH('dbo.matches', 'facility_id') IS NULL
+          ALTER TABLE [dbo].[matches] ADD [facility_id] INT NULL;
 
         IF EXISTS (
           SELECT 1 FROM sys.check_constraints
@@ -206,6 +208,7 @@ export async function expireStaleMatchHolds(poolOrNull = null, filter = {}) {
       AND (
         (b.booking_id IS NOT NULL AND UPPER(b.status) = 'HOLD' AND b.hold_expires_at IS NOT NULL AND b.hold_expires_at <= GETDATE())
         OR (b.booking_id IS NOT NULL AND UPPER(b.status) = 'EXPIRED')
+        OR (b.booking_id IS NULL AND m.start_time IS NOT NULL AND DATEADD(MINUTE, -15, m.start_time) <= GETDATE())
         OR (m.end_time <= GETDATE())
       )
   `);
@@ -667,7 +670,7 @@ export async function getAllMatches(filters = {}, viewerUser = null) {
       m.court_id AS courtId,
       c.court_name AS courtName,
       c.address AS courtAddress,
-      c.facility_id AS facilityId,
+      COALESCE(m.facility_id, c.facility_id) AS facilityId,
       f.name AS facilityName,
       f.address AS facilityAddress,
       COALESCE(m.sport_id, c.sport_id) AS sportId,
@@ -699,7 +702,7 @@ export async function getAllMatches(filters = {}, viewerUser = null) {
       b.end_time AS bookingEndTime
     FROM matches m
     LEFT JOIN courts c ON m.court_id = c.court_id
-    LEFT JOIN facilities f ON c.facility_id = f.facility_id
+    LEFT JOIN facilities f ON COALESCE(m.facility_id, c.facility_id) = f.facility_id
     LEFT JOIN sports s ON COALESCE(m.sport_id, c.sport_id) = s.sport_id
     LEFT JOIN users u ON m.creator_id = u.user_id
     OUTER APPLY (
@@ -779,7 +782,7 @@ export async function getMatchById(matchId, viewerUser = null) {
         m.court_id AS courtId,
         c.court_name AS courtName,
         c.address AS courtAddress,
-        c.facility_id AS facilityId,
+        COALESCE(m.facility_id, c.facility_id) AS facilityId,
         f.name AS facilityName,
         f.address AS facilityAddress,
         COALESCE(m.sport_id, c.sport_id) AS sportId,
@@ -811,7 +814,7 @@ export async function getMatchById(matchId, viewerUser = null) {
         b.end_time AS bookingEndTime
       FROM matches m
       LEFT JOIN courts c ON m.court_id = c.court_id
-      LEFT JOIN facilities f ON c.facility_id = f.facility_id
+      LEFT JOIN facilities f ON COALESCE(m.facility_id, c.facility_id) = f.facility_id
       LEFT JOIN sports s ON COALESCE(m.sport_id, c.sport_id) = s.sport_id
       LEFT JOIN users u ON m.creator_id = u.user_id
       OUTER APPLY (
@@ -864,6 +867,7 @@ export async function createMatch(data) {
   const {
     hostId,
     courtId = null,
+    facilityId = null,
     sportId = null,
     sport = null,
     title = null,
@@ -1191,6 +1195,7 @@ export async function createMatch(data) {
           .input('creatorId', sql.Int, Number(hostId))
           .input('sportId', sql.Int, resolvedSportId)
           .input('courtId', sql.Int, targetCourtId)
+          .input('facilityId', sql.Int, hasVal(court.facility_id) ? Number(court.facility_id) : (hasVal(facilityId) ? Number(facilityId) : null))
           .input('matchType', sql.VarChar(20), cleanMatchType)
           .input('title', sql.NVarChar(200), defaultTitle)
           .input('description', sql.NVarChar(1000), description ? String(description).trim() : null)
@@ -1210,7 +1215,7 @@ export async function createMatch(data) {
           .input('holdMinutes', sql.Int, holdMinutes)
           .query(`
             INSERT INTO matches (
-              creator_id, sport_id, court_id, match_type, title, description,
+              creator_id, sport_id, court_id, facility_id, match_type, title, description,
               booking_date, start_clock, end_clock, start_time, end_time,
               max_players, current_players, total_court_cost, estimated_cost_per_person,
               cost_split_type, level, contact_phone, team_name, hold_minutes,
@@ -1218,7 +1223,7 @@ export async function createMatch(data) {
             )
             OUTPUT INSERTED.match_id
             VALUES (
-              @creatorId, @sportId, @courtId, @matchType, @title, @description,
+              @creatorId, @sportId, @courtId, @facilityId, @matchType, @title, @description,
               @bookingDate, @startClock, @endClock, @startTime, @endTime,
               @maxPlayers, @currentPlayers, @totalCourtCost, @estimatedCost,
               @costSplitType, @level, @contactPhone, @teamName, @holdMinutes,
@@ -1317,6 +1322,7 @@ export async function createMatch(data) {
       .input('creatorId', sql.Int, Number(hostId))
       .input('sportId', sql.Int, resolvedSportId)
       .input('courtId', sql.Int, hasVal(courtId) ? Number(courtId) : null)
+      .input('facilityId', sql.Int, hasVal(facilityId) ? Number(facilityId) : null)
       .input('matchType', sql.VarChar(20), cleanMatchType)
       .input('title', sql.NVarChar(200), defaultTitle)
       .input('description', sql.NVarChar(1000), description ? String(description).trim() : null)
@@ -1335,7 +1341,7 @@ export async function createMatch(data) {
       .input('holdMinutes', sql.Int, holdMinutes)
       .query(`
         INSERT INTO matches (
-          creator_id, sport_id, court_id, match_type, title, description,
+          creator_id, sport_id, court_id, facility_id, match_type, title, description,
           booking_date, start_clock, end_clock, start_time, end_time,
           max_players, current_players, estimated_cost_per_person,
           cost_split_type, level, contact_phone, team_name, hold_minutes,
@@ -1343,7 +1349,7 @@ export async function createMatch(data) {
         )
         OUTPUT INSERTED.match_id
         VALUES (
-          @creatorId, @sportId, @courtId, @matchType, @title, @description,
+          @creatorId, @sportId, @courtId, @facilityId, @matchType, @title, @description,
           @bookingDate, @startClock, @endClock, @startTime, @endTime,
           @maxPlayers, @currentPlayers, @estimatedCost,
           @costSplitType, @level, @contactPhone, @teamName, @holdMinutes,
@@ -1629,6 +1635,100 @@ export async function joinMatch(matchId, userId, options = {}) {
             confirmedBooking = updBk.recordset[0];
           } else {
             confirmedBooking = linkedBk;
+          }
+        } else if (!hasVal(match.court_id) && hasVal(match.facility_id)) {
+          // Chế độ thực tế: Chủ kèo chỉ chọn Cơ sở (VD: Cụm sân Hiệp Phú) -> khi vừa ĐỦ NGƯỜI, tự động xếp 1 sân trống trong cơ sở đó & xác nhận đặt sân!
+          const bDateStr = formatDateStr(match.booking_date || match.start_time);
+          const sClock = match.start_clock || extractLocalClock(new Date(match.start_time));
+          const eClock = match.end_clock || extractLocalClock(new Date(match.end_time));
+
+          const availCourtRes = await new sql.Request(transaction)
+            .input('facId', sql.Int, Number(match.facility_id))
+            .input('sportId', sql.Int, Number(match.sport_id))
+            .input('bDate', sql.VarChar(10), bDateStr)
+            .input('sTime', sql.VarChar(8), `${sClock}:00`)
+            .input('eTime', sql.VarChar(8), `${eClock}:00`)
+            .query(`
+              SELECT TOP 1 c.court_id, c.court_name, c.owner_id
+              FROM courts c WITH (UPDLOCK, HOLDLOCK)
+              WHERE c.facility_id = @facId
+                AND c.sport_id = @sportId
+                AND UPPER(ISNULL(c.status, 'ACTIVE')) = 'ACTIVE'
+                AND NOT EXISTS (
+                  SELECT 1 FROM bookings bk WITH (UPDLOCK, HOLDLOCK)
+                  WHERE bk.court_id = c.court_id
+                    AND CAST(bk.booking_date AS DATE) = CAST(@bDate AS DATE)
+                    AND (
+                      UPPER(bk.status) IN ('CONFIRMED', 'PENDING')
+                      OR (UPPER(bk.status) = 'HOLD' AND (bk.hold_expires_at IS NULL OR bk.hold_expires_at > GETDATE()))
+                    )
+                    AND bk.start_time < CAST(@eTime AS TIME)
+                    AND bk.end_time > CAST(@sTime AS TIME)
+                )
+              ORDER BY c.court_id ASC
+            `);
+
+          const autoCourt = availCourtRes.recordset[0];
+          if (autoCourt) {
+            let totalCourtCost = 200000;
+            try {
+              const priceInfo = await calculateDynamicPrice(autoCourt.court_id, bDateStr, sClock, eClock);
+              if (priceInfo && Number(priceInfo.totalPrice) > 0) {
+                totalCourtCost = Number(priceInfo.totalPrice);
+              }
+            } catch {
+              totalCourtCost = 200000;
+            }
+
+            const splitType = String(match.cost_split_type || 'EQUAL').toUpperCase();
+            const estPerPerson =
+              splitType === 'HOST_FREE'
+                ? 0
+                : splitType === '50_50' && String(match.match_type || '').toUpperCase() === 'FIND_OPPONENT'
+                  ? Math.round(totalCourtCost / 2)
+                  : Math.round(totalCourtCost / Math.max(2, maxPlayers));
+
+            await new sql.Request(transaction)
+              .input('matchId', sql.Int, cleanMatchId)
+              .input('cid', sql.Int, autoCourt.court_id)
+              .input('tCost', sql.Decimal(18, 2), totalCourtCost)
+              .input('eCost', sql.Decimal(18, 2), estPerPerson)
+              .query(`
+                UPDATE matches
+                SET court_id = @cid,
+                    total_court_cost = @tCost,
+                    estimated_cost_per_person = COALESCE(estimated_cost_per_person, @eCost),
+                    updated_at = GETDATE()
+                WHERE match_id = @matchId
+              `);
+
+            const insBk = await new sql.Request(transaction)
+              .input('courtId', sql.Int, autoCourt.court_id)
+              .input('userId', sql.Int, Number(match.creator_id))
+              .input('matchId', sql.Int, cleanMatchId)
+              .input('bookingDate', sql.VarChar(10), bDateStr)
+              .input('startTime', sql.VarChar(8), `${sClock}:00`)
+              .input('endTime', sql.VarChar(8), `${eClock}:00`)
+              .input('totalPrice', sql.Decimal(18, 2), totalCourtCost)
+              .query(`
+                INSERT INTO bookings (
+                  court_id, user_id, match_id, booking_date, start_time, end_time,
+                  total_price, deposit_amount, status, payment_status,
+                  hold_expires_at, created_at, updated_at
+                )
+                OUTPUT INSERTED.booking_id, INSERTED.court_id, INSERTED.booking_date,
+                       INSERTED.start_time, INSERTED.end_time, INSERTED.status
+                VALUES (
+                  @courtId, @userId, @matchId, @bookingDate, @startTime, @endTime,
+                  @totalPrice, 0, 'CONFIRMED', 'UNPAID',
+                  NULL, GETDATE(), GETDATE()
+                )
+              `);
+
+            confirmedBooking = insBk.recordset[0];
+            match.court_id = autoCourt.court_id;
+            match.court_name = autoCourt.court_name;
+            match.court_owner_id = autoCourt.owner_id;
           }
         }
       }

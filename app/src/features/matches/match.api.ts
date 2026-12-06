@@ -105,6 +105,7 @@ export interface CreateMatchPayload {
   matchType: 'FIND_PLAYER' | 'FIND_OPPONENT';
   sportId: number;
   courtId?: number | null;
+  facilityId?: number | null;
   bookingDate: string;
   startClock: string;
   endClock: string;

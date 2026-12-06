@@ -590,6 +590,8 @@ export async function runSprint2Migration() {
         ALTER TABLE [dbo].[matches] ADD [expired_at] DATETIME NULL;
       IF COL_LENGTH('dbo.matches', 'updated_at') IS NULL
         ALTER TABLE [dbo].[matches] ADD [updated_at] DATETIME NULL DEFAULT GETDATE();
+      IF COL_LENGTH('dbo.matches', 'facility_id') IS NULL
+        ALTER TABLE [dbo].[matches] ADD [facility_id] INT NULL;
 
       -- Mở rộng CHECK constraint trên matches.status để cho phép EXPIRED (S4-07)
       DECLARE @dropMatchStatusChks NVARCHAR(MAX) = N'';

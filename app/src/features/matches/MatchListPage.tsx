@@ -401,13 +401,20 @@ export default function MatchListPage({ openCreateOnLoad = false }: MatchListPag
     setCreateError(null);
 
     try {
-      const targetCourt = createCourtId && createCourtId > 0 ? createCourtId : null;
+      const targetCourt = createCourtId !== null && createCourtId >= 0 ? createCourtId : null;
+      const targetFacility =
+        createFacilityFilter !== 'ALL'
+          ? Number(createFacilityFilter)
+          : !targetCourt && facilities.length > 0
+            ? facilities[0].facility_id
+            : null;
       const res = await createMatch({
         title: createTitle.trim() || undefined,
         description: createDescription.trim() || undefined,
         matchType: createType,
         sportId: createSportId,
         courtId: targetCourt,
+        facilityId: targetFacility,
         bookingDate: createDate,
         startClock: createStartTime,
         endClock: createEndTime,
@@ -419,7 +426,7 @@ export default function MatchListPage({ openCreateOnLoad = false }: MatchListPag
         estimatedCostPerPerson: previewSplitAmount,
         contactPhone: createPhone.trim() || undefined,
         holdMinutes: createHoldMinutes,
-        autoHoldCourt: Boolean(targetCourt),
+        autoHoldCourt: targetCourt !== null,
       });
 
       setIsCreateOpen(false);
@@ -890,6 +897,20 @@ export default function MatchListPage({ openCreateOnLoad = false }: MatchListPag
                             </p>
                           )}
                         </div>
+                      ) : match.facilityName ? (
+                        <div>
+                          <p className="font-bold text-blue-700 truncate">
+                            📍 {match.facilityName}{' '}
+                            <span className="font-medium text-xs text-slate-500">
+                              (Đủ quân sẽ tự động xếp sân)
+                            </span>
+                          </p>
+                          {match.facilityAddress && (
+                            <p className="text-[11px] text-gray-500 truncate">
+                              {match.facilityAddress}
+                            </p>
+                          )}
+                        </div>
                       ) : (
                         <p className="text-gray-500 italic">📍 Sân tự do / Thỏa thuận địa điểm</p>
                       )}
@@ -1338,7 +1359,9 @@ export default function MatchListPage({ openCreateOnLoad = false }: MatchListPag
                         }
                       }}
                     />
-                    <span>Chưa chốt sân cụ thể (Chỉ tìm người/đối thủ trước, đủ quân mới đặt sân)</span>
+                    <span>
+                      Chỉ chọn Cơ sở (Chưa chọn sân cụ thể — đủ người hệ thống tự động xếp sân trống)
+                    </span>
                   </label>
 
                   {createCourtId !== null && createCourtId >= 0 && (
@@ -1585,7 +1608,9 @@ export default function MatchListPage({ openCreateOnLoad = false }: MatchListPag
                       ? `${selectedMatch.courtName}${
                           selectedMatch.facilityName ? ` — ${selectedMatch.facilityName}` : ''
                         }`
-                      : 'Thỏa thuận sân'}
+                      : selectedMatch.facilityName
+                        ? `${selectedMatch.facilityName} (Chờ đủ quân để tự động xếp sân trống)`
+                        : 'Thỏa thuận sân'}
                   </strong>
                   {selectedMatch.facilityAddress && (
                     <span className="block text-gray-500">{selectedMatch.facilityAddress}</span>
