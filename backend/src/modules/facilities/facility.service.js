@@ -52,6 +52,7 @@ export async function getPublicFacilities() {
       f.phone,
       f.description,
       f.status,
+      ISNULL(f.deposit_rate, 30) AS deposit_rate,
       ${latCol} AS lat,
       ${lngCol} AS lng,
       ${imgCol} AS images,
@@ -112,6 +113,7 @@ export async function getPublicFacilityById(facilityId) {
       f.phone,
       f.description,
       f.status,
+      ISNULL(f.deposit_rate, 30) AS deposit_rate,
       ${latCol} AS lat,
       ${lngCol} AS lng,
       ${imgCol} AS images,
@@ -154,6 +156,7 @@ export async function getOwnerFacilities(ownerId, filters = {}) {
       f.phone,
       f.description,
       f.status,
+      ISNULL(f.deposit_rate, 30) AS deposit_rate,
       f.created_at,
       f.updated_at,
       COUNT(c.court_id) AS total_courts,
@@ -174,7 +177,7 @@ export async function getOwnerFacilities(ownerId, filters = {}) {
   query += `
     GROUP BY 
       f.facility_id, f.owner_id, f.name, f.address, f.phone, 
-      f.description, f.status, f.created_at, f.updated_at
+      f.description, f.status, f.deposit_rate, f.created_at, f.updated_at
     ORDER BY f.facility_id ASC
   `;
 
@@ -224,6 +227,7 @@ export async function getOwnerFacilities(ownerId, filters = {}) {
 
   return facilities.map((f) => ({
     ...f,
+    deposit_rate: Number(f.deposit_rate ?? 30),
     total_courts: Number(f.total_courts || 0),
     active_courts: Number(f.active_courts || 0),
     courts_preview: courtsByFacMap[f.facility_id] || [],
@@ -249,6 +253,7 @@ export async function getFacilityById(facilityId, ownerId) {
         f.phone,
         f.description,
         f.status,
+        ISNULL(f.deposit_rate, 30) AS deposit_rate,
         f.images,
         f.created_at,
         f.updated_at,
@@ -272,12 +277,20 @@ export async function getFacilityById(facilityId, ownerId) {
  */
 export async function createFacility(ownerId, data) {
   const { name, address, phone = '', description = '' } = data;
+  const rawDepositRate = data.depositRate ?? data.deposit_rate;
+  const depositRate =
+    rawDepositRate !== undefined && rawDepositRate !== null && rawDepositRate !== ''
+      ? Number(rawDepositRate)
+      : 30;
 
   if (!name || !name.trim()) {
     throw new AppError('Tên cơ sở không được để trống.', 400);
   }
   if (!address || !address.trim()) {
     throw new AppError('Địa chỉ cơ sở không được để trống.', 400);
+  }
+  if (Number.isNaN(depositRate) || depositRate < 0 || depositRate > 100) {
+    throw new AppError('Tỷ lệ đặt cọc phải nằm trong khoảng từ 0% đến 100%.', 400);
   }
 
   const pool = await getPool();
@@ -287,14 +300,16 @@ export async function createFacility(ownerId, data) {
     .input('address', address.trim())
     .input('phone', phone.trim())
     .input('description', description.trim())
+    .input('depositRate', Number(depositRate.toFixed(2)))
     .query(`
-      INSERT INTO facilities (owner_id, name, address, phone, description, status, created_at, updated_at)
+      INSERT INTO facilities (owner_id, name, address, phone, description, deposit_rate, status, created_at, updated_at)
       OUTPUT INSERTED.*
-      VALUES (@ownerId, @name, @address, @phone, @description, 'ACTIVE', GETDATE(), GETDATE())
+      VALUES (@ownerId, @name, @address, @phone, @description, @depositRate, 'ACTIVE', GETDATE(), GETDATE())
     `);
 
   return {
     ...result.recordset[0],
+    deposit_rate: Number(result.recordset[0]?.deposit_rate ?? depositRate),
     total_courts: 0,
     active_courts: 0,
     courts_preview: [],
@@ -305,10 +320,11 @@ export async function createFacility(ownerId, data) {
  * Cập nhật thông tin cơ sở sân.
  * @param {number} facilityId
  * @param {number} ownerId
- * @param {{ name?: string, address?: string, phone?: string, description?: string, images?: string }} data
+ * @param {{ name?: string, address?: string, phone?: string, description?: string, images?: string, depositRate?: number, deposit_rate?: number }} data
  */
 export async function updateFacility(facilityId, ownerId, data) {
   const { name, address, phone, description, images } = data;
+  const rawDepositRate = data.depositRate ?? data.deposit_rate;
 
   await getFacilityById(facilityId, ownerId);
 
@@ -318,6 +334,14 @@ export async function updateFacility(facilityId, ownerId, data) {
   if (address !== undefined && !address.trim()) {
     throw new AppError('Địa chỉ cơ sở không được để trống.', 400);
   }
+  let cleanDepositRate = null;
+  if (rawDepositRate !== undefined && rawDepositRate !== null && rawDepositRate !== '') {
+    const parsed = Number(rawDepositRate);
+    if (Number.isNaN(parsed) || parsed < 0 || parsed > 100) {
+      throw new AppError('Tỷ lệ đặt cọc phải nằm trong khoảng từ 0% đến 100%.', 400);
+    }
+    cleanDepositRate = Number(parsed.toFixed(2));
+  }
 
   const pool = await getPool();
   const request = pool.request()
@@ -326,7 +350,8 @@ export async function updateFacility(facilityId, ownerId, data) {
     .input('name', name ? name.trim() : null)
     .input('address', address ? address.trim() : null)
     .input('phone', phone !== undefined ? phone.trim() : null)
-    .input('description', description !== undefined ? description.trim() : null);
+    .input('description', description !== undefined ? description.trim() : null)
+    .input('depositRate', cleanDepositRate);
 
   let imagesUpdateSql = '';
   if (images !== undefined) {
@@ -340,7 +365,8 @@ export async function updateFacility(facilityId, ownerId, data) {
       name = COALESCE(@name, name),
       address = COALESCE(@address, address),
       phone = COALESCE(@phone, phone),
-      description = COALESCE(@description, description)
+      description = COALESCE(@description, description),
+      deposit_rate = COALESCE(@depositRate, deposit_rate)
       ${imagesUpdateSql},
       updated_at = GETDATE()
     OUTPUT INSERTED.*
@@ -355,7 +381,43 @@ export async function updateFacility(facilityId, ownerId, data) {
       .query('UPDATE courts SET address = @address WHERE facility_id = @facilityId');
   }
 
-  return result.recordset[0];
+  return {
+    ...result.recordset[0],
+    deposit_rate: Number(result.recordset[0]?.deposit_rate ?? 30),
+  };
+}
+
+/**
+ * [WBS 5.2.5 - S4-16] Cập nhật riêng tỷ lệ cọc (%) của một cơ sở sân.
+ */
+export async function updateFacilityDepositRate(facilityId, ownerId, depositRate) {
+  const parsed = Number(depositRate);
+  if (depositRate === undefined || depositRate === null || depositRate === '' || Number.isNaN(parsed)) {
+    throw new AppError('Vui lòng nhập tỷ lệ cọc hợp lệ (0% - 100%).', 400);
+  }
+  if (parsed < 0 || parsed > 100) {
+    throw new AppError('Tỷ lệ đặt cọc phải nằm trong khoảng từ 0% đến 100%.', 400);
+  }
+
+  await getFacilityById(facilityId, ownerId);
+
+  const pool = await getPool();
+  const result = await pool.request()
+    .input('facilityId', facilityId)
+    .input('ownerId', ownerId)
+    .input('depositRate', Number(parsed.toFixed(2)))
+    .query(`
+      UPDATE facilities
+      SET deposit_rate = @depositRate,
+          updated_at = GETDATE()
+      OUTPUT INSERTED.*
+      WHERE facility_id = @facilityId AND owner_id = @ownerId
+    `);
+
+  return {
+    ...result.recordset[0],
+    deposit_rate: Number(result.recordset[0]?.deposit_rate ?? parsed),
+  };
 }
 
 /**
