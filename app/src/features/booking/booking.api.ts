@@ -155,6 +155,7 @@ export interface BookingQuoteResponse {
   dayType: 'WEEKDAY' | 'WEEKEND' | 'HOLIDAY' | string;
   isHoliday: boolean;
   totalPrice: number;
+  depositRate?: number;
   depositSuggested: number;
   slotBreakdown?: SlotBreakdownItem[];
   courtStatus?: string;
@@ -216,10 +217,13 @@ export interface PaymentSessionResponse {
   startTime: string;
   endTime: string;
   totalPrice: number;
+  depositRate?: number;
+  expectedDeposit?: number;
+  isRemainingPayment?: boolean;
   alreadyPaid: number;
   amount: number;
   remainingAfterPay: number;
-  paymentType: 'FULL_PAYMENT' | 'DEPOSIT';
+  paymentType: 'FULL_PAYMENT' | 'DEPOSIT' | 'REMAINING_PAYMENT';
   paymentMethod: 'VNPAY' | 'MOMO' | 'VIETQR' | 'BANK_TRANSFER' | 'CASH';
   status: string;
   holdSecondsRemaining: number | null;
@@ -259,6 +263,8 @@ export interface PlayerBookingItem {
   end_time: string;
   total_price: number;
   deposit_amount: number;
+  deposit_rate?: number;
+  expected_deposit?: number;
   paid_amount: number;
   refunded_amount: number;
   remaining_amount: number;
@@ -471,4 +477,87 @@ export async function cancelBookingWithRefundApi(
 ) {
   const res = await api.post(`/bookings/${bookingId}/cancel`, { cancelReason });
   return res.data;
+}
+
+// ============================================================================
+// SPRINT 4 API CALLS (S4-16): THU PHẦN CÒN LẠI TẠI QUẦY & ĐỐI SOÁT TIỀN CỌC
+// ============================================================================
+
+export interface BookingReconciliationItem {
+  bookingId: number;
+  bookingCode: string;
+  facilityId: number | null;
+  facilityName: string;
+  courtId: number;
+  courtName: string;
+  sportName?: string;
+  playerName: string;
+  playerPhone: string;
+  bookingDate: string;
+  startTime: string;
+  endTime: string;
+  bookingStatus: string;
+  paymentStatus: string;
+  paymentMethod?: string | null;
+  depositRate: number;
+  expectedDeposit: number;
+  totalPrice: number;
+  depositCollected: number;
+  remainingCollected: number;
+  totalCollected: number;
+  refundedAmount: number;
+  netCollected: number;
+  outstandingBalance: number;
+  txDiscrepancy: number;
+  isBalanced: boolean;
+  reconciliationState:
+    | 'RECONCILED_PAID'
+    | 'DEPOSIT_PAID_PENDING_BALANCE'
+    | 'UNPAID'
+    | 'REFUNDED'
+    | 'CANCELLED'
+    | 'DISCREPANCY';
+  transactionCount: number;
+  transactions: BookingTransactionItem[];
+}
+
+export interface BookingReconciliationResponse {
+  summary: {
+    totalBookings: number;
+    totalBookingValue: number;
+    totalDepositCollected: number;
+    totalRemainingCollected: number;
+    totalRefunded: number;
+    totalNetCollected: number;
+    totalOutstanding: number;
+    reconciledPaidCount: number;
+    depositPendingBalanceCount: number;
+    unpaidCount: number;
+    discrepancyCount: number;
+  };
+  items: BookingReconciliationItem[];
+}
+
+export async function settleRemainingBalanceApi(
+  bookingId: number,
+  payload: {
+    amount?: number;
+    paymentMethod?: 'CASH' | 'BANK_TRANSFER' | 'VIETQR' | 'MOMO' | 'VNPAY';
+    note?: string;
+    markCompleted?: boolean;
+  }
+) {
+  const res = await api.post(`/bookings/${bookingId}/settle-remaining`, payload);
+  return res.data;
+}
+
+export async function getBookingReconciliationApi(params?: {
+  facilityId?: string;
+  reconciliationState?: string;
+  startDate?: string;
+  endDate?: string;
+  keyword?: string;
+}): Promise<BookingReconciliationResponse> {
+  const res = await api.get('/bookings/reconciliation', { params });
+  return res.data.data;
 }

@@ -25,6 +25,8 @@ import {
   createMaintenance,
   deleteMaintenance,
   deleteBooking,
+  settleRemainingBalance,
+  getBookingReconciliation,
 } from './booking.controller.js';
 
 const router = Router();
@@ -45,6 +47,9 @@ router.post('/cart/checkout', checkoutBookingCart);
 // [3.1] Lịch hoạt động sân theo Ngày / Tuần / Tháng dành cho Owner & Staff
 router.get('/schedule', authorize('owner', 'staff'), getSchedule);
 
+// [5.2.5 - S4-16] Đối soát tiền cọc & thanh toán phần còn lại với đơn đặt sân
+router.get('/reconciliation', authorize('owner', 'staff', 'admin'), getBookingReconciliation);
+
 // Quản lý lịch bảo trì sân (chỉ Owner)
 router.post('/maintenances', authorize('owner'), createMaintenance);
 router.delete('/maintenances/:id', authorize('owner'), deleteMaintenance);
@@ -54,10 +59,16 @@ router.get('/', getBookings);
 router.post('/', checkStaffCourtAccess, createBooking);
 router.get('/:id', checkBookingOwnership, getBookingById);
 
-// [4.3] Thanh toán qua cổng Sandbox, Webhook & Phương án dự phòng VietQR (S3-08, S3-09)
+// [4.3 & 5.2.5 - S4-16] Thanh toán qua cổng Sandbox, Webhook, VietQR & Thu phần còn lại tại quầy
 router.post('/:id/payment/init', checkBookingOwnership, initiatePayment);
 router.get('/:id/payment/vietqr', checkBookingOwnership, getVietQrFallback);
 router.post('/:id/payment/vietqr-confirm', checkBookingOwnership, confirmVietQrPayment);
+router.post(
+  '/:id/settle-remaining',
+  authorize('owner', 'staff', 'admin'),
+  checkBookingOwnership,
+  settleRemainingBalance
+);
 
 // [3.1 & 4.3] Xác nhận, Từ chối kèm lý do (S3-14), Hủy đặt sân & hoàn tiền tự động (S3-10)
 router.post('/:id/reject', authorize('owner', 'staff', 'admin'), checkBookingOwnership, rejectBooking);

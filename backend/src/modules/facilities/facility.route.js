@@ -21,6 +21,7 @@ router.post('/', facilityController.createFacility);
 router.get('/:id', facilityController.getFacilityById);
 router.put('/:id', facilityController.updateFacility);
 router.patch('/:id/status', facilityController.updateFacilityStatus);
+router.patch('/:id/deposit-rate', facilityController.updateFacilityDepositRate);
 
 // Quản lý ảnh cơ sở sân mẹ (hỗ trợ cả 1 ảnh lẫn nhiều ảnh cùng lúc)
 router.post('/:id/images', uploadFacilityImageMiddleware.any(), facilityController.uploadFacilityImage);

@@ -123,6 +123,36 @@ export default function PlayerNavbar() {
       ),
     },
     {
+      to: '/teams',
+      label: 'Đội bóng',
+      end: false,
+      icon: (
+        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M12 3l7 4v5c0 5-3.5 8.5-7 9-3.5-.5-7-4-7-9V7l7-4z"
+          />
+        </svg>
+      ),
+    },
+    {
+      to: '/rankings',
+      label: 'Xếp hạng',
+      end: false,
+      icon: (
+        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M8 21h8m-4-4v4m-5-9a5 5 0 0 0 10 0V5H7v7zm10-5h2a2 2 0 0 1 0 4h-2M7 7H5a2 2 0 0 0 0 4h2"
+          />
+        </svg>
+      ),
+    },
+    {
       to: '/news',
       label: 'Tin tức',
       end: false,
