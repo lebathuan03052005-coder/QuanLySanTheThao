@@ -1026,9 +1026,11 @@ export async function createMatch(data) {
       timeToMinutes(rawEnd) > timeToMinutes(cleanStartClock) ? rawEnd : '23:59';
   }
 
-  const holdMinutes = hasVal(rawHoldMinutes)
-    ? Math.max(1, Math.min(720, Number(rawHoldMinutes)))
-    : DEFAULT_MATCH_HOLD_MINUTES;
+  const kickoffCutoffMinutes = Math.floor((startDt.getTime() - 15 * 60 * 1000 - Date.now()) / 60000);
+  const useBeforeKickoff = !hasVal(rawHoldMinutes) || Number(rawHoldMinutes) === 0;
+  const holdMinutes = useBeforeKickoff
+    ? Math.max(15, kickoffCutoffMinutes >= 5 ? kickoffCutoffMinutes : DEFAULT_MATCH_HOLD_MINUTES)
+    : Math.max(1, Math.min(10080, Number(rawHoldMinutes)));
 
   const cleanCostSplit = ['EQUAL', '50_50', '70_30', 'HOST_FREE'].includes(
     String(costSplitType || 'EQUAL').toUpperCase()
@@ -1253,10 +1255,15 @@ export async function createMatch(data) {
             )
           `);
 
-        // Tính hạn giữ sân (hold_expires_at)
+        // Tính hạn giữ sân (hold_expires_at): mặc định tới trước giờ đá 15 phút (thực tế)
+        const kickoffCutoffSec = Math.floor((startDt.getTime() - 15 * 60 * 1000 - Date.now()) / 1000);
         const holdDurationSec = hasVal(rawHoldSeconds)
           ? Math.max(1, Number(rawHoldSeconds))
-          : holdMinutes * 60;
+          : useBeforeKickoff
+            ? kickoffCutoffSec >= 300
+              ? kickoffCutoffSec
+              : 15 * 60
+            : holdMinutes * 60;
 
         const bookingIns = await new sql.Request(transaction)
           .input('courtId', sql.Int, targetCourtId)

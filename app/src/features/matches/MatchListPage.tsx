@@ -125,7 +125,7 @@ export default function MatchListPage({ openCreateOnLoad = false }: MatchListPag
   const [createCostSplit, setCreateCostSplit] = useState<'EQUAL' | '50_50' | '70_30' | 'HOST_FREE'>(
     'EQUAL'
   );
-  const [createHoldMinutes, setCreateHoldMinutes] = useState<number>(60);
+  const [createHoldMinutes, setCreateHoldMinutes] = useState<number>(0);
   const [createTitle, setCreateTitle] = useState<string>('');
   const [createDescription, setCreateDescription] = useState<string>('');
   const [createPhone, setCreatePhone] = useState<string>(user?.phone || '');
@@ -1338,10 +1338,10 @@ export default function MatchListPage({ openCreateOnLoad = false }: MatchListPag
                         }
                       }}
                     />
-                    <span>Chưa chốt sân (Chỉ đăng tin tìm người trước)</span>
+                    <span>Chưa chốt sân cụ thể (Chỉ tìm người/đối thủ trước, đủ quân mới đặt sân)</span>
                   </label>
 
-                  {createCourtId && createCourtId > 0 && (
+                  {createCourtId !== null && createCourtId >= 0 && (
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px] font-bold text-slate-600">
                         Thời hạn giữ sân:
@@ -1351,10 +1351,11 @@ export default function MatchListPage({ openCreateOnLoad = false }: MatchListPag
                         onChange={(e) => setCreateHoldMinutes(Number(e.target.value))}
                         className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-xs font-bold text-amber-800"
                       >
-                        <option value={15}>15 phút</option>
+                        <option value={0}>Trước giờ đá 15 phút (Thực tế — Khuyên dùng)</option>
                         <option value={30}>30 phút</option>
-                        <option value={60}>60 phút (Khuyên dùng)</option>
-                        <option value={120}>120 phút</option>
+                        <option value={60}>60 phút</option>
+                        <option value={120}>2 giờ</option>
+                        <option value={240}>4 giờ</option>
                       </select>
                     </div>
                   )}
