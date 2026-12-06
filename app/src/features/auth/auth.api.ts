@@ -52,11 +52,12 @@ export interface PlayerProfileData {
   avatarUrl: string | null;
   reputationScore: number;
   status: string;
-  gender: string;
-  dob: string | null;
-  address: string;
-  bio: string;
-  favoriteSports: string[];
+  gender: string | null;
+  dob?: string | null;
+  dateOfBirth?: string | null;
+  address: string | null;
+  bio?: string | null;
+  favoriteSports: number[];
   createdAt: string;
   stats: PlayerProfileStats;
 }
@@ -125,15 +126,20 @@ export async function getProfile(): Promise<PlayerProfileData> {
   return res.data.data;
 }
 
-export async function updateProfileApi(payload: {
+export interface UpdateProfilePayload {
   fullName?: string;
-  phone?: string;
-  gender?: string;
+  phone?: string | null;
+  gender?: string | null;
+  dateOfBirth?: string | null;
   dob?: string | null;
-  address?: string;
-  bio?: string;
-  favoriteSports?: string[];
-}): Promise<{ success: boolean; message: string; data: PlayerProfileData }> {
+  address?: string | null;
+  bio?: string | null;
+  favoriteSports?: number[] | string[];
+}
+
+export async function updateProfileApi(
+  payload: UpdateProfilePayload
+): Promise<{ success: boolean; message: string; data: PlayerProfileData }> {
   const res = await api.put('/auth/profile', payload);
   return res.data;
 }

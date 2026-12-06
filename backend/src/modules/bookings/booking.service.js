@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import sql, { getPool } from '../../core/config/db.js';
 import { AppError } from '../../core/errors/AppError.js';
+import { adjustReputation, REPUTATION_RULES } from '../reputation/reputation.service.js';
 import {
   createNotificationSafe,
   createNotificationsForUsers,
@@ -269,10 +270,12 @@ export function calculateDynamicPrice(
   }
 
   let total = 0;
-  // Duyệt từng bước 30 phút để tính chính xác khi vắt qua biên khung giờ (TC01)
+  // Duyệt từng bước 30 phút để tính chính xác khi vắt qua biên khung giờ (TC01).
+  // Bước cuối chỉ tính đúng số phút còn lại (vd 10:00–10:15 chỉ tính 15 phút, không làm tròn lên 30 phút).
   const step = 30;
   for (let cur = startMin; cur < endMin; cur += step) {
-    const slotMid = cur + step / 2;
+    const slotMinutes = Math.min(step, endMin - cur);
+    const slotMid = cur + slotMinutes / 2;
     const matchedRule = applicableRules.find((r) => {
       const rStart = timeToMinutes(r.start_time ?? r.startTime);
       const rEnd = timeToMinutes(r.end_time ?? r.endTime);
@@ -281,7 +284,7 @@ export function calculateDynamicPrice(
     const hourlyRate = matchedRule
       ? Number(matchedRule.price)
       : Number(applicableRules[applicableRules.length - 1].price);
-    total += hourlyRate * (step / 60);
+    total += hourlyRate * (slotMinutes / 60);
   }
 
   return Math.round(total);
@@ -501,8 +504,15 @@ export async function calculateBookingQuote(data = {}) {
       ? applicableRules
       : rules.filter((r) => ['NORMAL', 'WEEKDAY'].includes((r.day_type || '').toUpperCase()));
 
+  const baseHourlyRate =
+    finalRules.length > 0
+      ? Math.min(...finalRules.map((r) => Number(r.price)))
+      : 200000;
+
   for (let cur = startMin; cur < endMin; cur += 30) {
-    const mid = cur + 15;
+    // Lát cắt cuối chỉ dài đúng số phút còn lại (vd 10:00–10:15 là 15 phút)
+    const slotMinutes = Math.min(30, endMin - cur);
+    const mid = cur + slotMinutes / 2;
     const matched = finalRules.find((r) => {
       const rStart = timeToMinutes(r.start_time);
       const rEnd = timeToMinutes(r.end_time);
@@ -513,15 +523,16 @@ export async function calculateBookingQuote(data = {}) {
       : finalRules.length > 0
         ? Number(finalRules[finalRules.length - 1].price)
         : 200000;
+    const slotEnd = cur + slotMinutes;
     const sH = String(Math.floor(cur / 60)).padStart(2, '0');
     const sM = String(cur % 60).padStart(2, '0');
-    const eH = String(Math.floor((cur + 30) / 60)).padStart(2, '0');
-    const eM = String((cur + 30) % 60).padStart(2, '0');
+    const eH = String(Math.floor(slotEnd / 60)).padStart(2, '0');
+    const eM = String(slotEnd % 60).padStart(2, '0');
     slotBreakdown.push({
       slot: `${sH}:${sM} - ${eH}:${eM}`,
       hourlyRate,
-      slotPrice: Math.round(hourlyRate * 0.5),
-      isPeak: cur >= 16 * 60 && cur < 21 * 60,
+      slotPrice: Math.round(hourlyRate * (slotMinutes / 60)),
+      isPeak: hourlyRate > baseHourlyRate,
     });
   }
 
@@ -2456,6 +2467,31 @@ export async function cancelBookingWithRefund(bookingId, data = {}, actorUser = 
 
   const updatedBooking = await getBookingById(cleanId);
 
+  // Tự động trừ điểm uy tín nếu hủy sân sát giờ (< 2 giờ trước giờ đá)
+  if (currentBooking.user_id && currentBooking.booking_date && currentBooking.start_time) {
+    try {
+      const dateStr =
+        currentBooking.booking_date instanceof Date
+          ? currentBooking.booking_date.toISOString().slice(0, 10)
+          : String(currentBooking.booking_date).slice(0, 10);
+      const startTimeStr = String(currentBooking.start_time).slice(0, 8);
+      const startDateTime = new Date(`${dateStr}T${startTimeStr}`);
+      const hoursUntilStart = (startDateTime.getTime() - Date.now()) / (1000 * 60 * 60);
+      if (!Number.isNaN(hoursUntilStart) && hoursUntilStart < 2) {
+        await adjustReputation({
+          userId: currentBooking.user_id,
+          delta: REPUTATION_RULES.LATE_CANCEL,
+          reasonCode: 'LATE_CANCEL',
+          description: `Hủy sân sát giờ đơn #SPL-${cleanId}`,
+          referenceType: 'BOOKING',
+          referenceId: cleanId,
+        });
+      }
+    } catch (repErr) {
+      console.error('Lỗi cập nhật uy tín khi hủy sân:', repErr.message);
+    }
+  }
+
   // Thông báo cho người chơi & chủ sân / nhân viên (kèm lý do hủy / từ chối rõ ràng - S3-14)
   if (currentBooking.user_id) {
     const isRejectedByOwner = cancelReason.startsWith('[Từ chối đơn]');
@@ -2614,6 +2650,33 @@ export async function updateBooking(bookingId, data, actorUser = null) {
     `);
 
   const updated = result.recordset[0];
+
+  // Tự động cộng/trừ điểm uy tín khi hoàn thành hoặc không đến sân
+  if (updated?.user_id && currentStatus !== cleanStatus) {
+    try {
+      if (cleanStatus === 'COMPLETED') {
+        await adjustReputation({
+          userId: updated.user_id,
+          delta: REPUTATION_RULES.BOOKING_COMPLETED,
+          reasonCode: 'BOOKING_COMPLETED',
+          description: `Hoàn thành đặt sân #SPL-${bookingId}`,
+          referenceType: 'BOOKING',
+          referenceId: Number(bookingId),
+        });
+      } else if (cleanStatus === 'NO-SHOW') {
+        await adjustReputation({
+          userId: updated.user_id,
+          delta: REPUTATION_RULES.NO_SHOW,
+          reasonCode: 'NO_SHOW',
+          description: `Không đến sân (No-show) đơn #SPL-${bookingId}`,
+          referenceType: 'BOOKING',
+          referenceId: Number(bookingId),
+        });
+      }
+    } catch (repErr) {
+      console.error('Lỗi cập nhật uy tín khi đổi trạng thái booking:', repErr.message);
+    }
+  }
 
   // Nếu chuyển sang COMPLETED: chỉ ghi nhận phần tiền còn thiếu (total_price - already_paid)
   if (cleanStatus === 'COMPLETED') {

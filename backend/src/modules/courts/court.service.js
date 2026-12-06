@@ -15,7 +15,9 @@ export async function getAllCourts(filters = {}) {
       f.name AS facility_name,
       f.address AS facility_address,
       f.phone AS facility_phone,
-      s.sport_name
+      s.sport_name,
+      (SELECT MIN(cp.price) FROM court_prices cp WHERE cp.court_id = c.court_id) AS price_per_hour,
+      (SELECT MAX(cp.price) FROM court_prices cp WHERE cp.court_id = c.court_id) AS max_price_per_hour
     FROM courts c
     LEFT JOIN facilities f ON c.facility_id = f.facility_id
     LEFT JOIN sports s ON c.sport_id = s.sport_id
@@ -67,7 +69,9 @@ export async function getCourtById(courtId) {
         f.name AS facility_name,
         f.address AS facility_address,
         f.phone AS facility_phone,
-        s.sport_name
+        s.sport_name,
+        (SELECT MIN(cp.price) FROM court_prices cp WHERE cp.court_id = c.court_id) AS price_per_hour,
+        (SELECT MAX(cp.price) FROM court_prices cp WHERE cp.court_id = c.court_id) AS max_price_per_hour
       FROM courts c
       LEFT JOIN facilities f ON c.facility_id = f.facility_id
       LEFT JOIN sports s ON c.sport_id = s.sport_id

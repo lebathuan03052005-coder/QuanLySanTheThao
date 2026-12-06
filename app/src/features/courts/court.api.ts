@@ -10,7 +10,10 @@ export interface CourtItem {
   owner_id: number;
   sport_id: number;
   sport_name?: string;
+  /** Giá thuê thấp nhất trong bảng giá động của sân (đ/giờ) */
   price_per_hour: number;
+  /** Giá thuê cao nhất trong bảng giá động của sân (đ/giờ) */
+  max_price_per_hour?: number | null;
   address?: string;
   description?: string;
   utilities?: string;

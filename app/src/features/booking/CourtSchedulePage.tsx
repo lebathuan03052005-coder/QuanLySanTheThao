@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router';
-import api from '../../shared/lib/axios';
+import { useState, useEffect, useMemo } from "react";
+import { useSearchParams } from "react-router";
+import api from "../../shared/lib/axios";
 import {
   fetchScheduleApi,
   createWalkInBookingApi,
@@ -14,33 +14,51 @@ import {
   type ScheduleCourt,
   type ScheduleMaintenance,
   type PlayerBookingItem,
-} from './booking.api';
-import { useAuthStore } from '../../shared/stores/authStore';
+} from "./booking.api";
+import { useAuthStore } from "../../shared/stores/authStore";
+import {
+  AlertTriangle,
+  Ban,
+  Calendar,
+  ChartColumn,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Phone,
+  Plus,
+  Star,
+  Wallet,
+  Wrench,
+  X,
+} from "lucide-react";
+import AppIcon from "../../shared/components/AppIcon";
+import { ArrowRight } from "lucide-react";
 
-type ViewMode = 'day' | 'week' | 'month' | 'online_orders';
+type ViewMode = "day" | "week" | "month" | "online_orders";
 
 // Ma trận khung giờ hoạt động tiêu chuẩn từ 06:00 đến 23:00 (17 ca x 1 giờ: 06:00..22:00 -> 23:00)
 const HOURS = Array.from({ length: 17 }, (_, i) => i + 6);
 
 const WEEKDAY_LABELS = [
-  'Thứ 2',
-  'Thứ 3',
-  'Thứ 4',
-  'Thứ 5',
-  'Thứ 6',
-  'Thứ 7',
-  'Chủ nhật',
+  "Thứ 2",
+  "Thứ 3",
+  "Thứ 4",
+  "Thứ 5",
+  "Thứ 6",
+  "Thứ 7",
+  "Chủ nhật",
 ];
 
 function formatDateIso(d: Date): string {
   const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
 
 function parseDateIso(iso: string): Date {
-  const [y, m, d] = iso.split('-').map(Number);
+  const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, (m || 1) - 1, d || 1);
 }
 
@@ -52,17 +70,17 @@ function getMondayOfWeek(d: Date): Date {
 }
 
 function formatVnd(amount: number): string {
-  return `${Math.round(amount || 0).toLocaleString('vi-VN')}đ`;
+  return `${Math.round(amount || 0).toLocaleString("vi-VN")}đ`;
 }
 
 function formatDateVi(iso: string): string {
-  if (!iso) return '';
-  const [y, m, d] = iso.split('-');
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-");
   return `${d}/${m}/${y}`;
 }
 
 function timeToHourFloat(timeStr: string): number {
-  const [h, m] = (timeStr || '00:00').split(':').map(Number);
+  const [h, m] = (timeStr || "00:00").split(":").map(Number);
   return (h || 0) + (m || 0) / 60;
 }
 
@@ -72,22 +90,22 @@ function isPastSlot(bookingDateIso: string, startTimeStr: string): boolean {
   if (bookingDateIso < todayIso) return true;
   if (bookingDateIso > todayIso) return false;
 
-  const [h, m] = (startTimeStr || '00:00').split(':').map(Number);
+  const [h, m] = (startTimeStr || "00:00").split(":").map(Number);
   const slotMinutes = (h || 0) * 60 + (m || 0);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   return slotMinutes < nowMinutes;
 }
 
 function isHolidayDate(bookingDate: string): boolean {
-  const mmdd = (bookingDate || '').slice(5, 10);
-  return ['01-01', '04-30', '05-01', '09-02'].includes(mmdd);
+  const mmdd = (bookingDate || "").slice(5, 10);
+  return ["01-01", "04-30", "05-01", "09-02"].includes(mmdd);
 }
 
 function estimateDynamicPriceClient(
   court: ScheduleCourt | undefined,
   bookingDate: string,
   startTime: string,
-  endTime: string
+  endTime: string,
 ): number {
   if (!court) return 0;
   const startH = timeToHourFloat(startTime);
@@ -98,23 +116,23 @@ function estimateDynamicPriceClient(
   const dayOfWeek = dt.getDay();
   const isHoliday = isHolidayDate(bookingDate);
   const targetDayType = isHoliday
-    ? 'HOLIDAY'
+    ? "HOLIDAY"
     : dayOfWeek === 0 || dayOfWeek === 6
-      ? 'WEEKEND'
-      : 'NORMAL';
+      ? "WEEKEND"
+      : "NORMAL";
 
   let rules = (court.prices || []).filter((p) => {
-    const pDt = (p.dayType || '').toUpperCase();
-    if (targetDayType === 'NORMAL') {
-      return pDt === 'NORMAL' || pDt === 'WEEKDAY';
+    const pDt = (p.dayType || "").toUpperCase();
+    if (targetDayType === "NORMAL") {
+      return pDt === "NORMAL" || pDt === "WEEKDAY";
     }
     return pDt === targetDayType;
   });
 
   if (rules.length === 0) {
     rules = (court.prices || []).filter((p) => {
-      const pDt = (p.dayType || '').toUpperCase();
-      return pDt === 'NORMAL' || pDt === 'WEEKDAY';
+      const pDt = (p.dayType || "").toUpperCase();
+      return pDt === "NORMAL" || pDt === "WEEKDAY";
     });
   }
   if (rules.length === 0) {
@@ -140,78 +158,80 @@ const STATUS_BADGE: Record<
   { label: string; bg: string; text: string; border: string; dot: string }
 > = {
   HOLD: {
-    label: 'Đang giữ chỗ',
-    bg: 'bg-amber-50',
-    text: 'text-amber-800',
-    border: 'border-amber-400 border-dashed',
-    dot: 'bg-amber-500',
+    label: "Đang giữ chỗ",
+    bg: "bg-amber-50",
+    text: "text-amber-800",
+    border: "border-amber-400 border-dashed",
+    dot: "bg-amber-500",
   },
   EXPIRED: {
-    label: 'Hết hạn giữ chỗ',
-    bg: 'bg-gray-50',
-    text: 'text-gray-500',
-    border: 'border-gray-200',
-    dot: 'bg-gray-400',
+    label: "Hết hạn giữ chỗ",
+    bg: "bg-gray-50",
+    text: "text-gray-500",
+    border: "border-gray-200",
+    dot: "bg-gray-400",
   },
   CONFIRMED: {
-    label: 'Đã xác nhận',
-    bg: 'bg-blue-50',
-    text: 'text-blue-700',
-    border: 'border-blue-300',
-    dot: 'bg-blue-500',
+    label: "Đã xác nhận",
+    bg: "bg-blue-50",
+    text: "text-blue-700",
+    border: "border-blue-300",
+    dot: "bg-blue-500",
   },
   PENDING: {
-    label: 'Chờ xác nhận',
-    bg: 'bg-amber-50',
-    text: 'text-amber-700',
-    border: 'border-amber-300',
-    dot: 'bg-amber-500',
+    label: "Chờ xác nhận",
+    bg: "bg-amber-50",
+    text: "text-amber-700",
+    border: "border-amber-300",
+    dot: "bg-amber-500",
   },
-  'CHECKED-IN': {
-    label: 'Đang chơi',
-    bg: 'bg-emerald-50',
-    text: 'text-emerald-700',
-    border: 'border-emerald-300',
-    dot: 'bg-emerald-500',
+  "CHECKED-IN": {
+    label: "Đang chơi",
+    bg: "bg-emerald-50",
+    text: "text-emerald-700",
+    border: "border-emerald-300",
+    dot: "bg-emerald-500",
   },
   COMPLETED: {
-    label: 'Hoàn thành',
-    bg: 'bg-indigo-50',
-    text: 'text-indigo-700',
-    border: 'border-indigo-300',
-    dot: 'bg-indigo-500',
+    label: "Hoàn thành",
+    bg: "bg-indigo-50",
+    text: "text-indigo-700",
+    border: "border-indigo-300",
+    dot: "bg-indigo-500",
   },
   CANCELLED: {
-    label: 'Đã hủy',
-    bg: 'bg-rose-50',
-    text: 'text-rose-700',
-    border: 'border-rose-200',
-    dot: 'bg-rose-500',
+    label: "Đã hủy",
+    bg: "bg-rose-50",
+    text: "text-rose-700",
+    border: "border-rose-200",
+    dot: "bg-rose-500",
   },
-  'NO-SHOW': {
-    label: 'Bỏ kèo (No-show)',
-    bg: 'bg-slate-100',
-    text: 'text-slate-600',
-    border: 'border-slate-300',
-    dot: 'bg-slate-500',
+  "NO-SHOW": {
+    label: "Bỏ kèo (No-show)",
+    bg: "bg-slate-100",
+    text: "text-slate-600",
+    border: "border-slate-300",
+    dot: "bg-slate-500",
   },
 };
 
 export default function CourtSchedulePage() {
   const { user } = useAuthStore();
-  const isOwner = (user?.role || '').toLowerCase() === 'owner';
+  const isOwner = (user?.role || "").toLowerCase() === "owner";
   const [searchParams, setSearchParams] = useSearchParams();
-  const targetBookingId = Number(searchParams.get('bookingId') || 0);
-  const targetDate = searchParams.get('date') || '';
+  const targetBookingId = Number(searchParams.get("bookingId") || 0);
+  const targetDate = searchParams.get("date") || "";
 
-  const [viewMode, setViewMode] = useState<ViewMode>('day');
+  const [viewMode, setViewMode] = useState<ViewMode>("day");
   const [selectedDate, setSelectedDate] = useState<string>(() =>
-    targetDate && /^\d{4}-\d{2}-\d{2}$/.test(targetDate) ? targetDate : formatDateIso(new Date())
+    targetDate && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)
+      ? targetDate
+      : formatDateIso(new Date()),
   );
-  const [selectedFacilityId, setSelectedFacilityId] = useState<string>('ALL');
-  const [selectedSportId, setSelectedSportId] = useState<string>('ALL');
-  const [selectedCourtId, setSelectedCourtId] = useState<string>('ALL');
-  const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
+  const [selectedFacilityId, setSelectedFacilityId] = useState<string>("ALL");
+  const [selectedSportId, setSelectedSportId] = useState<string>("ALL");
+  const [selectedCourtId, setSelectedCourtId] = useState<string>("ALL");
+  const [selectedStatus, setSelectedStatus] = useState<string>("ALL");
 
   const [scheduleData, setScheduleData] = useState<ScheduleResponse>({
     startDate: selectedDate,
@@ -232,25 +252,28 @@ export default function CourtSchedulePage() {
   const [bookingForm, setBookingForm] = useState({
     courtId: 0,
     bookingDate: selectedDate,
-    startTime: '17:00',
-    endTime: '19:00',
-    customerName: '',
-    customerPhone: '',
-    customerEmail: '',
+    startTime: "17:00",
+    endTime: "19:00",
+    customerName: "",
+    customerPhone: "",
+    customerEmail: "",
     depositAmount: 0,
-    status: 'CONFIRMED',
+    status: "CONFIRMED",
   });
   const [submittingBooking, setSubmittingBooking] = useState<boolean>(false);
 
   // Modal chi tiết đơn đặt sân & cập nhật trạng thái
-  const [activeBooking, setActiveBooking] = useState<ScheduleBooking | null>(null);
+  const [activeBooking, setActiveBooking] = useState<ScheduleBooking | null>(
+    null,
+  );
   const [updatingStatus, setUpdatingStatus] = useState<boolean>(false);
 
   // [S3-14] Danh sách đơn đặt Online có lọc, từ chối kèm lý do & thông báo Người chơi
   const [onlineOrders, setOnlineOrders] = useState<PlayerBookingItem[]>([]);
-  const [loadingOnlineOrders, setLoadingOnlineOrders] = useState<boolean>(false);
-  const [orderKeyword, setOrderKeyword] = useState<string>('');
-  const [orderPaymentFilter, setOrderPaymentFilter] = useState<string>('ALL');
+  const [loadingOnlineOrders, setLoadingOnlineOrders] =
+    useState<boolean>(false);
+  const [orderKeyword, setOrderKeyword] = useState<string>("");
+  const [orderPaymentFilter, setOrderPaymentFilter] = useState<string>("ALL");
   const [rejectModalBooking, setRejectModalBooking] = useState<{
     bookingId: number;
     playerName: string;
@@ -261,7 +284,7 @@ export default function CourtSchedulePage() {
     totalPrice: number;
   } | null>(null);
   const [rejectReason, setRejectReason] = useState<string>(
-    'Sân đang bảo trì đột xuất tại khung giờ này, mong quý khách thông cảm.'
+    "Sân đang bảo trì đột xuất tại khung giờ này, mong quý khách thông cảm.",
   );
   const [rejectSubmitting, setRejectSubmitting] = useState<boolean>(false);
 
@@ -270,18 +293,18 @@ export default function CourtSchedulePage() {
   const [maintForm, setMaintForm] = useState({
     courtId: 0,
     date: selectedDate,
-    startTime: '12:00',
-    endTime: '14:00',
-    reason: 'Bảo trì mặt sân & hệ thống đèn',
+    startTime: "12:00",
+    endTime: "14:00",
+    reason: "Bảo trì mặt sân & hệ thống đèn",
   });
 
   // Tính khoảng ngày [startDate, endDate] dựa theo chế độ xem Ngày / Tuần / Tháng
   const dateRange = useMemo(() => {
     const base = parseDateIso(selectedDate);
-    if (viewMode === 'day') {
+    if (viewMode === "day") {
       return { startDate: selectedDate, endDate: selectedDate };
     }
-    if (viewMode === 'week') {
+    if (viewMode === "week") {
       const monday = getMondayOfWeek(base);
       const sunday = new Date(monday);
       sunday.setDate(monday.getDate() + 6);
@@ -314,7 +337,8 @@ export default function CourtSchedulePage() {
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
       setErrorMsg(
-        e.response?.data?.message || 'Không thể tải dữ liệu lịch hoạt động sân.'
+        e.response?.data?.message ||
+          "Không thể tải dữ liệu lịch hoạt động sân.",
       );
     } finally {
       setLoading(false);
@@ -337,11 +361,13 @@ export default function CourtSchedulePage() {
     setLoadingOnlineOrders(true);
     try {
       const list = await getOwnerBookingsListApi({
-        status: selectedStatus !== 'ALL' ? selectedStatus : undefined,
-        paymentStatus: orderPaymentFilter !== 'ALL' ? orderPaymentFilter : undefined,
-        facilityId: selectedFacilityId !== 'ALL' ? selectedFacilityId : undefined,
-        courtId: selectedCourtId !== 'ALL' ? selectedCourtId : undefined,
-        sportId: selectedSportId !== 'ALL' ? selectedSportId : undefined,
+        status: selectedStatus !== "ALL" ? selectedStatus : undefined,
+        paymentStatus:
+          orderPaymentFilter !== "ALL" ? orderPaymentFilter : undefined,
+        facilityId:
+          selectedFacilityId !== "ALL" ? selectedFacilityId : undefined,
+        courtId: selectedCourtId !== "ALL" ? selectedCourtId : undefined,
+        sportId: selectedSportId !== "ALL" ? selectedSportId : undefined,
         keyword: orderKeyword.trim() || undefined,
       });
       setOnlineOrders(list);
@@ -353,7 +379,7 @@ export default function CourtSchedulePage() {
   }
 
   useEffect(() => {
-    if (viewMode === 'online_orders') {
+    if (viewMode === "online_orders") {
       loadOnlineOrders();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -369,11 +395,11 @@ export default function CourtSchedulePage() {
   // Đồng bộ ngày & bộ lọc khi đi từ thông báo (?bookingId=...&date=...)
   useEffect(() => {
     if (!targetBookingId) return;
-    setViewMode('day');
-    setSelectedFacilityId('ALL');
-    setSelectedSportId('ALL');
-    setSelectedCourtId('ALL');
-    setSelectedStatus('ALL');
+    setViewMode("day");
+    setSelectedFacilityId("ALL");
+    setSelectedSportId("ALL");
+    setSelectedCourtId("ALL");
+    setSelectedStatus("ALL");
 
     if (targetDate && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
       if (selectedDate !== targetDate) {
@@ -403,16 +429,24 @@ export default function CourtSchedulePage() {
     const hasValidTargetDate = /^\d{4}-\d{2}-\d{2}$/.test(targetDate);
     if (hasValidTargetDate && selectedDate !== targetDate) return;
 
-    const matched = scheduleData.bookings.find((b) => b.bookingId === targetBookingId);
+    const matched = scheduleData.bookings.find(
+      (b) => b.bookingId === targetBookingId,
+    );
     if (matched) {
       setActiveBooking(matched);
       const nextParams = new URLSearchParams(searchParams);
-      nextParams.delete('bookingId');
-      nextParams.delete('date');
+      nextParams.delete("bookingId");
+      nextParams.delete("date");
       setSearchParams(nextParams, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetBookingId, targetDate, selectedDate, loading, scheduleData.bookings]);
+  }, [
+    targetBookingId,
+    targetDate,
+    selectedDate,
+    loading,
+    scheduleData.bookings,
+  ]);
 
   function showToast(msg: string) {
     setToastMsg(msg);
@@ -421,10 +455,10 @@ export default function CourtSchedulePage() {
 
   const displayedCourts = useMemo(() => {
     let list = scheduleData.courts;
-    if (selectedFacilityId !== 'ALL') {
+    if (selectedFacilityId !== "ALL") {
       list = list.filter((c) => String(c.facilityId) === selectedFacilityId);
     }
-    if (selectedCourtId !== 'ALL') {
+    if (selectedCourtId !== "ALL") {
       list = list.filter((c) => String(c.courtId) === selectedCourtId);
     }
     return list;
@@ -432,39 +466,38 @@ export default function CourtSchedulePage() {
 
   const kpiStats = useMemo(() => {
     const activeBookings = scheduleData.bookings.filter(
-      (b) => b.status !== 'CANCELLED'
+      (b) => b.status !== "CANCELLED",
     );
     const confirmedOrPlaying = activeBookings.filter(
       (b) =>
-        b.status === 'CONFIRMED' ||
-        b.status === 'CHECKED-IN' ||
-        b.status === 'COMPLETED'
+        b.status === "CONFIRMED" ||
+        b.status === "CHECKED-IN" ||
+        b.status === "COMPLETED",
     );
     const pendingCount = activeBookings.filter(
-      (b) => b.status === 'PENDING'
+      (b) => b.status === "PENDING",
     ).length;
     const totalRevenue = confirmedOrPlaying.reduce(
       (sum, b) => sum + (b.totalPrice || 0),
-      0
+      0,
     );
 
     const totalBookedHours = activeBookings.reduce((sum, b) => {
       const dur = Math.max(
         0,
-        timeToHourFloat(b.endTime) - timeToHourFloat(b.startTime)
+        timeToHourFloat(b.endTime) - timeToHourFloat(b.startTime),
       );
       return sum + dur;
     }, 0);
 
-    const numDays =
-      viewMode === 'day' ? 1 : viewMode === 'week' ? 7 : 30;
+    const numDays = viewMode === "day" ? 1 : viewMode === "week" ? 7 : 30;
     const totalAvailableHours = Math.max(
       1,
-      displayedCourts.length * 17 * numDays
+      displayedCourts.length * 17 * numDays,
     );
     const occupancyRate = Math.min(
       100,
-      Math.round((totalBookedHours / totalAvailableHours) * 100)
+      Math.round((totalBookedHours / totalAvailableHours) * 100),
     );
 
     return {
@@ -479,9 +512,9 @@ export default function CourtSchedulePage() {
 
   function handleNavigateDate(direction: -1 | 1) {
     const cur = parseDateIso(selectedDate);
-    if (viewMode === 'day') {
+    if (viewMode === "day") {
       cur.setDate(cur.getDate() + direction);
-    } else if (viewMode === 'week') {
+    } else if (viewMode === "week") {
       cur.setDate(cur.getDate() + direction * 7);
     } else {
       cur.setMonth(cur.getMonth() + direction);
@@ -489,17 +522,21 @@ export default function CourtSchedulePage() {
     setSelectedDate(formatDateIso(cur));
   }
 
-  function handleOpenWalkInModal(courtId?: number, dateIso?: string, hour?: number) {
+  function handleOpenWalkInModal(
+    courtId?: number,
+    dateIso?: string,
+    hour?: number,
+  ) {
     const defaultCourt = courtId || displayedCourts[0]?.courtId || 0;
     const targetDate = dateIso || selectedDate;
     const startH = hour !== undefined ? hour : 17;
     const endH = Math.min(23, startH + 1);
-    const startStr = `${String(startH).padStart(2, '0')}:00`;
-    const endStr = `${String(endH).padStart(2, '0')}:00`;
+    const startStr = `${String(startH).padStart(2, "0")}:00`;
+    const endStr = `${String(endH).padStart(2, "0")}:00`;
 
     if (isPastSlot(targetDate, startStr)) {
       setErrorMsg(
-        `Khung giờ ${startStr} - ${endStr} ngày ${formatDateVi(targetDate)} đã qua. Không thể đặt sân cho thời gian trong quá khứ.`
+        `Khung giờ ${startStr} - ${endStr} ngày ${formatDateVi(targetDate)} đã qua. Không thể đặt sân cho thời gian trong quá khứ.`,
       );
       return;
     }
@@ -509,24 +546,24 @@ export default function CourtSchedulePage() {
       bookingDate: targetDate,
       startTime: startStr,
       endTime: endStr,
-      customerName: '',
-      customerPhone: '',
-      customerEmail: '',
+      customerName: "",
+      customerPhone: "",
+      customerEmail: "",
       depositAmount: 0,
-      status: 'CONFIRMED',
+      status: "CONFIRMED",
     });
     setIsBookingModalOpen(true);
   }
 
   const estimatedWalkInPrice = useMemo(() => {
     const court = scheduleData.courts.find(
-      (c) => c.courtId === Number(bookingForm.courtId)
+      (c) => c.courtId === Number(bookingForm.courtId),
     );
     return estimateDynamicPriceClient(
       court,
       bookingForm.bookingDate,
       bookingForm.startTime,
-      bookingForm.endTime
+      bookingForm.endTime,
     );
   }, [
     scheduleData.courts,
@@ -539,16 +576,16 @@ export default function CourtSchedulePage() {
   async function handleSubmitWalkInBooking(e: React.FormEvent) {
     e.preventDefault();
     if (!bookingForm.courtId) {
-      setErrorMsg('Vui lòng chọn sân thể thao.');
+      setErrorMsg("Vui lòng chọn sân thể thao.");
       return;
     }
     if (!bookingForm.customerPhone.trim()) {
-      setErrorMsg('Vui lòng nhập Số điện thoại khách hàng.');
+      setErrorMsg("Vui lòng nhập Số điện thoại khách hàng.");
       return;
     }
     if (isPastSlot(bookingForm.bookingDate, bookingForm.startTime)) {
       setErrorMsg(
-        `Khung giờ ${bookingForm.startTime} ngày ${formatDateVi(bookingForm.bookingDate)} đã qua. Vui lòng chọn khung giờ trong tương lai.`
+        `Khung giờ ${bookingForm.startTime} ngày ${formatDateVi(bookingForm.bookingDate)} đã qua. Vui lòng chọn khung giờ trong tương lai.`,
       );
       return;
     }
@@ -568,37 +605,40 @@ export default function CourtSchedulePage() {
         customerEmail: bookingForm.customerEmail,
       });
       setIsBookingModalOpen(false);
-      showToast('Đã tạo đơn đặt sân mới thành công!');
+      showToast("Đã tạo đơn đặt sân mới thành công!");
       await loadSchedule();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
       setErrorMsg(
         e.response?.data?.message ||
-          'Không thể tạo lịch đặt sân (kiểm tra trùng giờ hoặc quyền hạn).'
+          "Không thể tạo lịch đặt sân (kiểm tra trùng giờ hoặc quyền hạn).",
       );
     } finally {
       setSubmittingBooking(false);
     }
   }
 
-  async function handleChangeBookingStatus(newStatus: string, targetId?: number) {
+  async function handleChangeBookingStatus(
+    newStatus: string,
+    targetId?: number,
+  ) {
     const id = targetId || activeBooking?.bookingId;
     if (!id) return;
     setUpdatingStatus(true);
     try {
       await updateBookingStatusApi(id, newStatus);
       showToast(
-        `Đã cập nhật trạng thái đơn #${id} thành ${newStatus} và gửi thông báo cho Người chơi!`
+        `Đã cập nhật trạng thái đơn #${id} thành ${newStatus} và gửi thông báo cho Người chơi!`,
       );
       setActiveBooking(null);
       await loadSchedule();
-      if (viewMode === 'online_orders') {
+      if (viewMode === "online_orders") {
         await loadOnlineOrders();
       }
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
       setErrorMsg(
-        e.response?.data?.message || 'Cập nhật trạng thái đơn thất bại.'
+        e.response?.data?.message || "Cập nhật trạng thái đơn thất bại.",
       );
     } finally {
       setUpdatingStatus(false);
@@ -609,7 +649,7 @@ export default function CourtSchedulePage() {
     e.preventDefault();
     if (!rejectModalBooking) return;
     if (!rejectReason.trim()) {
-      setErrorMsg('Vui lòng nhập lý do từ chối đơn đặt sân.');
+      setErrorMsg("Vui lòng nhập lý do từ chối đơn đặt sân.");
       return;
     }
 
@@ -618,22 +658,22 @@ export default function CourtSchedulePage() {
     try {
       const res = await rejectOnlineBookingApi(
         rejectModalBooking.bookingId,
-        rejectReason.trim()
+        rejectReason.trim(),
       );
       showToast(
         res.message ||
-          `Đã từ chối đơn #${rejectModalBooking.bookingId} và gửi thông báo cho Người chơi!`
+          `Đã từ chối đơn #${rejectModalBooking.bookingId} và gửi thông báo cho Người chơi!`,
       );
       setRejectModalBooking(null);
       setActiveBooking(null);
       await loadSchedule();
-      if (viewMode === 'online_orders') {
+      if (viewMode === "online_orders") {
         await loadOnlineOrders();
       }
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
       setErrorMsg(
-        e.response?.data?.message || 'Không thể từ chối đơn đặt sân.'
+        e.response?.data?.message || "Không thể từ chối đơn đặt sân.",
       );
     } finally {
       setRejectSubmitting(false);
@@ -652,12 +692,12 @@ export default function CourtSchedulePage() {
         reason: maintForm.reason,
       });
       setIsMaintModalOpen(false);
-      showToast('Đã khóa khung giờ bảo trì sân thành công!');
+      showToast("Đã khóa khung giờ bảo trì sân thành công!");
       await loadSchedule();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
       setErrorMsg(
-        e.response?.data?.message || 'Không thể thêm lịch bảo trì sân.'
+        e.response?.data?.message || "Không thể thêm lịch bảo trì sân.",
       );
     }
   }
@@ -666,17 +706,17 @@ export default function CourtSchedulePage() {
     if (!isOwner) return;
     if (
       !window.confirm(
-        `Mở khóa bảo trì sân "${m.courtName}" (${m.startTime} - ${m.endTime})?`
+        `Mở khóa bảo trì sân "${m.courtName}" (${m.startTime} - ${m.endTime})?`,
       )
     )
       return;
     try {
       await deleteMaintenanceApi(m.maintenanceId);
-      showToast('Đã mở khóa lịch bảo trì sân.');
+      showToast("Đã mở khóa lịch bảo trì sân.");
       await loadSchedule();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setErrorMsg(e.response?.data?.message || 'Không thể xóa lịch bảo trì.');
+      setErrorMsg(e.response?.data?.message || "Không thể xóa lịch bảo trì.");
     }
   }
 
@@ -729,20 +769,20 @@ export default function CourtSchedulePage() {
     for (let day = 1; day <= totalDays; day++) {
       const iso = formatDateIso(new Date(year, month, day));
       const dayBookings = scheduleData.bookings.filter(
-        (b) => b.bookingDate === iso && b.status !== 'CANCELLED'
+        (b) => b.bookingDate === iso && b.status !== "CANCELLED",
       );
       const completedCount = dayBookings.filter(
-        (b) => b.status === 'COMPLETED'
+        (b) => b.status === "COMPLETED",
       ).length;
       const pendingCount = dayBookings.filter(
         (b) =>
-          b.status === 'PENDING' ||
-          b.status === 'CONFIRMED' ||
-          b.status === 'CHECKED-IN'
+          b.status === "PENDING" ||
+          b.status === "CONFIRMED" ||
+          b.status === "CHECKED-IN",
       ).length;
       const rev = dayBookings
         .filter((b) =>
-          ['CONFIRMED', 'CHECKED-IN', 'COMPLETED'].includes(b.status)
+          ["CONFIRMED", "CHECKED-IN", "COMPLETED"].includes(b.status),
         )
         .reduce((s, b) => s + (b.totalPrice || 0), 0);
 
@@ -760,20 +800,20 @@ export default function CourtSchedulePage() {
   }, [selectedDate, scheduleData.bookings]);
 
   return (
-    <div className="flex-1 flex flex-col gap-4">
+    <div className="flex-1 flex flex-col gap-3">
       {toastMsg && (
         <div className="fixed top-5 right-5 z-50 bg-emerald-600 text-white px-4 py-3 rounded-2xl shadow-xl text-sm font-medium flex items-center gap-2">
-          <span>✓</span>
+          <Check className="w-4 h-4" />
           <span>{toastMsg}</span>
         </div>
       )}
 
       {/* Header */}
-      <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-600 border border-blue-200">
-              WBS 3.1 • Quản lý lịch sân
+              Quản lý lịch sân
             </span>
             <span className="text-xs text-slate-400">
               Cập nhật theo thời gian thực (06:00 – 23:00)
@@ -783,7 +823,8 @@ export default function CourtSchedulePage() {
             Lịch Hoạt Động Sân (Ngày / Tuần / Tháng)
           </h1>
           <p className="text-xs md:text-sm text-slate-500 mt-0.5">
-            Theo dõi trực quan các khung giờ trống, đã đặt, đang chơi hoặc bảo trì và tạo đơn đặt sân tại quầy.
+            Theo dõi trực quan các khung giờ trống, đã đặt, đang chơi hoặc bảo
+            trì và tạo đơn đặt sân tại quầy.
           </p>
         </div>
 
@@ -795,15 +836,15 @@ export default function CourtSchedulePage() {
                 setMaintForm({
                   courtId: displayedCourts[0]?.courtId || 0,
                   date: selectedDate,
-                  startTime: '12:00',
-                  endTime: '14:00',
-                  reason: 'Bảo trì mặt sân & hệ thống đèn',
+                  startTime: "12:00",
+                  endTime: "14:00",
+                  reason: "Bảo trì mặt sân & hệ thống đèn",
                 });
                 setIsMaintModalOpen(true);
               }}
               className="px-3.5 py-2.5 rounded-2xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs md:text-sm font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              <span>🔧</span>
+              <Wrench className="w-4 h-4 text-slate-500" />
               <span>Khóa bảo trì</span>
             </button>
           )}
@@ -813,7 +854,7 @@ export default function CourtSchedulePage() {
             onClick={() => handleOpenWalkInModal()}
             className="px-4 py-2.5 rounded-2xl bg-[#2563eb] hover:bg-blue-700 text-white text-xs md:text-sm font-semibold shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer"
           >
-            <span>＋</span>
+            <Plus className="w-4 h-4" />
             <span>Đặt sân trực tiếp (Walk-in)</span>
           </button>
         </div>
@@ -821,41 +862,50 @@ export default function CourtSchedulePage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 flex items-center justify-between">
+        <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/80 flex items-center justify-between">
           <div>
-            <p className="text-xs font-medium text-slate-500">Tổng lượt đặt sân</p>
+            <p className="text-xs font-medium text-slate-500">
+              Tổng lượt đặt sân
+            </p>
             <p className="text-2xl font-bold text-slate-800 mt-1">
-              {kpiStats.totalBookings}{' '}
+              {kpiStats.totalBookings}{" "}
               <span className="text-xs font-normal text-slate-400">ca</span>
             </p>
             <p className="text-[11px] text-emerald-600 font-medium mt-1">
-              ✓ {kpiStats.confirmedCount} ca đã xác nhận / hoàn thành
+              <span className="inline-flex items-center gap-1">
+                <Check className="w-3 h-3" />
+                {kpiStats.confirmedCount} ca đã xác nhận / hoàn thành
+              </span>
             </p>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-lg">
-            📅
+          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+            <Calendar className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 flex items-center justify-between">
+        <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/80 flex items-center justify-between">
           <div>
-            <p className="text-xs font-medium text-slate-500">Đơn chờ xác nhận</p>
+            <p className="text-xs font-medium text-slate-500">
+              Đơn chờ xác nhận
+            </p>
             <p className="text-2xl font-bold text-amber-600 mt-1">
-              {kpiStats.pendingCount}{' '}
+              {kpiStats.pendingCount}{" "}
               <span className="text-xs font-normal text-slate-400">đơn</span>
             </p>
             <p className="text-[11px] text-slate-500 mt-1">
               Cần kiểm tra cọc & duyệt lịch
             </p>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-lg">
-            ⏳
+          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+            <Clock className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 flex items-center justify-between">
+        <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/80 flex items-center justify-between">
           <div>
-            <p className="text-xs font-medium text-slate-500">Tỷ lệ lấp đầy lịch</p>
+            <p className="text-xs font-medium text-slate-500">
+              Tỷ lệ lấp đầy lịch
+            </p>
             <p className="text-2xl font-bold text-indigo-600 mt-1">
               {kpiStats.occupancyRate}%
             </p>
@@ -863,14 +913,16 @@ export default function CourtSchedulePage() {
               {kpiStats.totalBookedHours} giờ đã được đặt
             </p>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-lg">
-            📊
+          <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <ChartColumn className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 flex items-center justify-between">
+        <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/80 flex items-center justify-between">
           <div>
-            <p className="text-xs font-medium text-slate-500">Doanh thu lịch đặt</p>
+            <p className="text-xs font-medium text-slate-500">
+              Doanh thu lịch đặt
+            </p>
             <p className="text-xl md:text-2xl font-bold text-emerald-600 mt-1">
               {formatVnd(kpiStats.totalRevenue)}
             </p>
@@ -878,24 +930,24 @@ export default function CourtSchedulePage() {
               Tính theo bảng giá khung giờ động
             </p>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-lg">
-            💰
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <Wallet className="w-5 h-5" />
           </div>
         </div>
       </div>
 
       {/* Thanh công cụ điều hướng Ngày/Tuần/Tháng & Bộ lọc Cơ sở / Sân con / Môn thể thao / Trạng thái */}
-      <div className="bg-white rounded-3xl p-4 shadow-sm border border-slate-200/80 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/80 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="bg-slate-100 p-1 rounded-2xl flex items-center flex-wrap">
             {(
               [
-                { id: 'day', label: 'Theo Ngày' },
-                { id: 'week', label: 'Theo Tuần' },
-                { id: 'month', label: 'Theo Tháng' },
+                { id: "day", label: "Theo Ngày" },
+                { id: "week", label: "Theo Tuần" },
+                { id: "month", label: "Theo Tháng" },
                 {
-                  id: 'online_orders',
-                  label: `📋 Xử lý đơn đặt Online (${kpiStats.pendingCount} chờ duyệt)`,
+                  id: "online_orders",
+                  label: `Xử lý đơn đặt Online (${kpiStats.pendingCount} chờ duyệt)`,
                 },
               ] as const
             ).map((tab) => (
@@ -905,10 +957,10 @@ export default function CourtSchedulePage() {
                 onClick={() => setViewMode(tab.id)}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                   viewMode === tab.id
-                    ? tab.id === 'online_orders'
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'bg-white text-blue-600 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? tab.id === "online_orders"
+                      ? "bg-blue-600 text-white shadow-sm"
+                      : "bg-white text-blue-600 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
                 }`}
               >
                 {tab.label}
@@ -920,10 +972,10 @@ export default function CourtSchedulePage() {
             <button
               type="button"
               onClick={() => handleNavigateDate(-1)}
-              className="p-1.5 rounded-xl hover:bg-slate-200/70 text-slate-600 text-xs font-bold cursor-pointer"
+              className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 cursor-pointer"
               title="Trước"
             >
-              ◀
+              <ChevronLeft className="w-3.5 h-3.5" />
             </button>
             <input
               type="date"
@@ -936,10 +988,10 @@ export default function CourtSchedulePage() {
             <button
               type="button"
               onClick={() => handleNavigateDate(1)}
-              className="p-1.5 rounded-xl hover:bg-slate-200/70 text-slate-600 text-xs font-bold cursor-pointer"
+              className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-600 cursor-pointer"
               title="Tiếp theo"
             >
-              ▶
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
@@ -959,11 +1011,11 @@ export default function CourtSchedulePage() {
               value={selectedFacilityId}
               onChange={(e) => {
                 setSelectedFacilityId(e.target.value);
-                setSelectedCourtId('ALL');
+                setSelectedCourtId("ALL");
               }}
               className="bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500"
             >
-              <option value="ALL">🏢 Tất cả cơ sở</option>
+              <option value="ALL">Tất cả cơ sở</option>
               {(scheduleData.facilities || []).map((f) => (
                 <option key={f.facilityId} value={String(f.facilityId)}>
                   {f.facilityName}
@@ -976,11 +1028,11 @@ export default function CourtSchedulePage() {
             value={selectedSportId}
             onChange={(e) => {
               setSelectedSportId(e.target.value);
-              setSelectedCourtId('ALL');
+              setSelectedCourtId("ALL");
             }}
             className="bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500"
           >
-            <option value="ALL">🏅 Tất cả môn thể thao</option>
+            <option value="ALL">Tất cả môn thể thao</option>
             {scheduleData.sports.map((sp) => (
               <option key={sp.sportId} value={String(sp.sportId)}>
                 {sp.sportName}
@@ -994,7 +1046,7 @@ export default function CourtSchedulePage() {
             className="bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500"
           >
             <option value="ALL">
-              🏟️ Tất cả sân ({scheduleData.courts.length})
+              Tất cả sân ({scheduleData.courts.length})
             </option>
             {scheduleData.courts.map((c) => (
               <option key={c.courtId} value={String(c.courtId)}>
@@ -1008,7 +1060,7 @@ export default function CourtSchedulePage() {
             onChange={(e) => setSelectedStatus(e.target.value)}
             className="bg-slate-50 border border-slate-200 rounded-2xl px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500"
           >
-            <option value="ALL">📌 Mọi trạng thái đơn</option>
+            <option value="ALL">Mọi trạng thái đơn</option>
             <option value="CONFIRMED">Đã xác nhận</option>
             <option value="PENDING">Chờ xác nhận</option>
             <option value="CHECKED-IN">Đang chơi (Checked-in)</option>
@@ -1021,7 +1073,9 @@ export default function CourtSchedulePage() {
       {/* Chú thích màu sắc trạng thái */}
       <div className="bg-white rounded-2xl px-4 py-2.5 shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="font-semibold text-slate-700">Chú thích trạng thái:</span>
+          <span className="font-semibold text-slate-700">
+            Chú thích trạng thái:
+          </span>
           <span className="flex items-center gap-1.5 text-slate-600">
             <span className="w-3 h-3 rounded bg-white border border-dashed border-slate-300 inline-block" />
             Trống (Bấm để đặt)
@@ -1048,11 +1102,11 @@ export default function CourtSchedulePage() {
           </span>
         </div>
         <div className="text-slate-400 text-[11px]">
-          Khoảng ngày:{' '}
+          Khoảng ngày:{" "}
           <strong className="text-slate-600">
             {formatDateVi(dateRange.startDate)}
-          </strong>{' '}
-          →{' '}
+          </strong>{" "}
+          <AppIcon icon={ArrowRight} />{" "}
           <strong className="text-slate-600">
             {formatDateVi(dateRange.endDate)}
           </strong>
@@ -1061,19 +1115,22 @@ export default function CourtSchedulePage() {
 
       {errorMsg && (
         <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-2xl text-xs md:text-sm flex items-center justify-between">
-          <span>⚠️ {errorMsg}</span>
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            {errorMsg}
+          </span>
           <button
             type="button"
             onClick={() => setErrorMsg(null)}
             className="text-rose-500 hover:text-rose-800 font-bold ml-4 cursor-pointer"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* Nội dung chính theo chế độ xem Ngày / Tuần / Tháng */}
-      <div className="bg-white rounded-3xl shadow-sm border border-slate-200/80 flex-1 overflow-hidden flex flex-col">
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 flex-1 overflow-hidden flex flex-col">
         {loading ? (
           <div className="flex-1 flex items-center justify-center p-12 text-slate-500 text-sm">
             Đang tải lịch hoạt động sân...
@@ -1087,7 +1144,7 @@ export default function CourtSchedulePage() {
               Hãy chọn lại Cơ sở hoặc Môn thể thao để xem lịch.
             </p>
           </div>
-        ) : viewMode === 'day' ? (
+        ) : viewMode === "day" ? (
           /* ======================== 1. VIEW THEO NGÀY (06:00 - 23:00) ======================== */
           <div className="overflow-x-auto flex-1">
             <table className="w-full border-collapse min-w-[1150px]">
@@ -1101,9 +1158,9 @@ export default function CourtSchedulePage() {
                       key={h}
                       className="p-2 text-center font-semibold border-r border-slate-200/70 min-w-[78px]"
                     >
-                      <div>{String(h).padStart(2, '0')}:00</div>
+                      <div>{String(h).padStart(2, "0")}:00</div>
                       <div className="text-[10px] font-normal text-slate-400">
-                        -{String(h + 1).padStart(2, '0')}:00
+                        -{String(h + 1).padStart(2, "0")}:00
                       </div>
                     </th>
                   ))}
@@ -1115,10 +1172,11 @@ export default function CourtSchedulePage() {
                     (b) =>
                       b.courtId === court.courtId &&
                       b.bookingDate === selectedDate &&
-                      b.status !== 'CANCELLED'
+                      b.status !== "CANCELLED",
                   );
                   const courtMaints = scheduleData.maintenances.filter(
-                    (m) => m.courtId === court.courtId && m.date === selectedDate
+                    (m) =>
+                      m.courtId === court.courtId && m.date === selectedDate,
                   );
 
                   const cells: React.ReactNode[] = [];
@@ -1136,7 +1194,7 @@ export default function CourtSchedulePage() {
                     if (matchedBooking) {
                       const eh = Math.min(
                         23,
-                        Math.ceil(timeToHourFloat(matchedBooking.endTime))
+                        Math.ceil(timeToHourFloat(matchedBooking.endTime)),
                       );
                       const span = Math.max(1, eh - hour);
                       const badge =
@@ -1164,7 +1222,7 @@ export default function CourtSchedulePage() {
                                   {badge.label}
                                 </span>
                                 <span className="text-[10px] font-semibold text-slate-500">
-                                  {matchedBooking.startTime} -{' '}
+                                  {matchedBooking.startTime} -{" "}
                                   {matchedBooking.endTime}
                                 </span>
                               </div>
@@ -1172,8 +1230,9 @@ export default function CourtSchedulePage() {
                                 {matchedBooking.playerName}
                               </p>
                               {matchedBooking.playerPhone && (
-                                <p className="text-[11px] font-medium text-slate-600 truncate">
-                                  📞 {matchedBooking.playerPhone}
+                                <p className="flex items-center gap-1 text-[11px] font-medium text-slate-600 truncate">
+                                  <Phone className="w-3 h-3 shrink-0 text-slate-400" />
+                                  {matchedBooking.playerPhone}
                                 </p>
                               )}
                             </div>
@@ -1186,7 +1245,7 @@ export default function CourtSchedulePage() {
                               </span>
                             </div>
                           </div>
-                        </td>
+                        </td>,
                       );
                       hIdx += span;
                       continue;
@@ -1201,7 +1260,7 @@ export default function CourtSchedulePage() {
                     if (matchedMaint) {
                       const eh = Math.min(
                         23,
-                        Math.ceil(timeToHourFloat(matchedMaint.endTime))
+                        Math.ceil(timeToHourFloat(matchedMaint.endTime)),
                       );
                       const span = Math.max(1, eh - hour);
                       cells.push(
@@ -1211,17 +1270,18 @@ export default function CourtSchedulePage() {
                           onClick={() => handleDeleteMaintenance(matchedMaint)}
                           title={
                             isOwner
-                              ? 'Bấm để mở khóa bảo trì'
+                              ? "Bấm để mở khóa bảo trì"
                               : matchedMaint.reason
                           }
                           className={`p-1.5 border-r border-b border-slate-200/80 align-top ${
-                            isOwner ? 'cursor-pointer' : ''
+                            isOwner ? "cursor-pointer" : ""
                           }`}
                         >
                           <div className="h-full min-h-[76px] rounded-2xl p-2.5 bg-slate-100 border border-slate-300 text-slate-600 flex flex-col justify-between hover:bg-slate-200/70 transition-colors">
                             <div>
-                              <span className="text-[10px] font-bold uppercase text-slate-500">
-                                🔧 Đang bảo trì
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-slate-500">
+                                <Wrench className="w-3 h-3" />
+                                Đang bảo trì
                               </span>
                               <p className="text-xs font-semibold text-slate-700 mt-1 line-clamp-2">
                                 {matchedMaint.reason}
@@ -1231,19 +1291,19 @@ export default function CourtSchedulePage() {
                               {matchedMaint.startTime} - {matchedMaint.endTime}
                             </span>
                           </div>
-                        </td>
+                        </td>,
                       );
                       hIdx += span;
                       continue;
                     }
 
-                    const slotStartStr = `${String(hour).padStart(2, '0')}:00`;
-                    const slotEndStr = `${String(hour + 1).padStart(2, '0')}:00`;
+                    const slotStartStr = `${String(hour).padStart(2, "0")}:00`;
+                    const slotEndStr = `${String(hour + 1).padStart(2, "0")}:00`;
                     const slotPrice = estimateDynamicPriceClient(
                       court,
                       selectedDate,
                       slotStartStr,
-                      slotEndStr
+                      slotEndStr,
                     );
                     const isPeak = hour >= 16 && hour < 21;
                     const pastSlot = isPastSlot(selectedDate, slotStartStr);
@@ -1256,7 +1316,7 @@ export default function CourtSchedulePage() {
                             handleOpenWalkInModal(
                               court.courtId,
                               selectedDate,
-                              hour
+                              hour,
                             );
                           }
                         }}
@@ -1267,24 +1327,24 @@ export default function CourtSchedulePage() {
                         }
                         className={`p-1.5 border-r border-b border-slate-200/70 group transition-colors ${
                           pastSlot
-                            ? 'bg-slate-100/70 cursor-not-allowed'
-                            : 'cursor-pointer hover:bg-blue-50/50'
+                            ? "bg-slate-100/70 cursor-not-allowed"
+                            : "cursor-pointer hover:bg-blue-50/50"
                         }`}
                       >
                         <div
                           className={`h-full min-h-[76px] rounded-2xl border border-dashed p-2 flex flex-col items-center justify-center text-center transition-all ${
                             pastSlot
-                              ? 'border-slate-200 bg-slate-100/80 opacity-60'
+                              ? "border-slate-200 bg-slate-100/80 opacity-60"
                               : isPeak
-                                ? 'border-orange-200/80 bg-orange-50/20 group-hover:border-blue-400'
-                                : 'border-slate-200 group-hover:border-blue-400'
+                                ? "border-orange-200/80 bg-orange-50/20 group-hover:border-blue-400"
+                                : "border-slate-200 group-hover:border-blue-400"
                           }`}
                         >
                           <span
                             className={`text-[11px] font-medium ${
                               pastSlot
-                                ? 'text-slate-400 line-through'
-                                : 'text-slate-400 group-hover:text-blue-600'
+                                ? "text-slate-400 line-through"
+                                : "text-slate-400 group-hover:text-blue-600"
                             }`}
                           >
                             {formatVnd(slotPrice)}
@@ -1299,7 +1359,7 @@ export default function CourtSchedulePage() {
                             </span>
                           )}
                         </div>
-                      </td>
+                      </td>,
                     );
                     hIdx += 1;
                   }
@@ -1324,12 +1384,12 @@ export default function CourtSchedulePage() {
                           </div>
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                              court.status === 'ACTIVE'
-                                ? 'bg-emerald-50 text-emerald-600'
-                                : 'bg-rose-50 text-rose-600'
+                              court.status === "ACTIVE"
+                                ? "bg-emerald-50 text-emerald-600"
+                                : "bg-rose-50 text-rose-600"
                             }`}
                           >
-                            {court.status === 'ACTIVE' ? 'Mở' : 'Bảo trì'}
+                            {court.status === "ACTIVE" ? "Mở" : "Bảo trì"}
                           </span>
                         </div>
                       </td>
@@ -1340,7 +1400,7 @@ export default function CourtSchedulePage() {
               </tbody>
             </table>
           </div>
-        ) : viewMode === 'week' ? (
+        ) : viewMode === "week" ? (
           /* ======================== 2. VIEW THEO TUẦN (7 NGÀY) ======================== */
           <div className="overflow-x-auto flex-1">
             <table className="w-full border-collapse min-w-[980px]">
@@ -1351,23 +1411,24 @@ export default function CourtSchedulePage() {
                   </th>
                   {weekDays.map((wd) => {
                     const dayCount = scheduleData.bookings.filter(
-                      (b) => b.bookingDate === wd.iso && b.status !== 'CANCELLED'
+                      (b) =>
+                        b.bookingDate === wd.iso && b.status !== "CANCELLED",
                     ).length;
                     return (
                       <th
                         key={wd.iso}
                         onClick={() => {
                           setSelectedDate(wd.iso);
-                          setViewMode('day');
+                          setViewMode("day");
                         }}
                         className={`p-3 text-center border-r border-slate-200 cursor-pointer hover:bg-blue-50/50 transition-colors ${
-                          wd.isToday ? 'bg-blue-50/60 text-blue-700' : ''
+                          wd.isToday ? "bg-blue-50/60 text-blue-700" : ""
                         }`}
                       >
                         <div className="font-bold">{wd.dayLabel}</div>
                         <div className="text-xs font-medium text-slate-500 mt-0.5">
-                          {String(wd.dayNum).padStart(2, '0')}/
-                          {String(wd.monthNum).padStart(2, '0')}
+                          {String(wd.dayNum).padStart(2, "0")}/
+                          {String(wd.monthNum).padStart(2, "0")}
                         </div>
                         <div className="mt-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200/70 text-slate-700">
                           {dayCount} lượt đặt
@@ -1380,23 +1441,23 @@ export default function CourtSchedulePage() {
               <tbody>
                 {[
                   {
-                    id: 'morning',
-                    label: '🌅 Ca Sáng',
-                    sub: '06:00 – 12:00',
+                    id: "morning",
+                    label: "Ca Sáng",
+                    sub: "06:00 – 12:00",
                     minH: 6,
                     maxH: 12,
                   },
                   {
-                    id: 'afternoon',
-                    label: '☀️ Ca Chiều',
-                    sub: '12:00 – 17:00',
+                    id: "afternoon",
+                    label: "Ca Chiều",
+                    sub: "12:00 – 17:00",
                     minH: 12,
                     maxH: 17,
                   },
                   {
-                    id: 'evening',
-                    label: '🔥 Ca Tối (Cao điểm)',
-                    sub: '17:00 – 23:00',
+                    id: "evening",
+                    label: "Ca Tối (Cao điểm)",
+                    sub: "17:00 – 23:00",
                     minH: 17,
                     maxH: 23,
                   },
@@ -1411,17 +1472,22 @@ export default function CourtSchedulePage() {
                       </div>
                     </td>
                     {weekDays.map((wd) => {
-                      const shiftBookings = scheduleData.bookings.filter((b) => {
-                        if (b.bookingDate !== wd.iso || b.status === 'CANCELLED')
-                          return false;
-                        if (
-                          selectedCourtId !== 'ALL' &&
-                          String(b.courtId) !== selectedCourtId
-                        )
-                          return false;
-                        const sh = timeToHourFloat(b.startTime);
-                        return sh >= shift.minH && sh < shift.maxH;
-                      });
+                      const shiftBookings = scheduleData.bookings.filter(
+                        (b) => {
+                          if (
+                            b.bookingDate !== wd.iso ||
+                            b.status === "CANCELLED"
+                          )
+                            return false;
+                          if (
+                            selectedCourtId !== "ALL" &&
+                            String(b.courtId) !== selectedCourtId
+                          )
+                            return false;
+                          const sh = timeToHourFloat(b.startTime);
+                          return sh >= shift.minH && sh < shift.maxH;
+                        },
+                      );
 
                       return (
                         <td
@@ -1431,7 +1497,8 @@ export default function CourtSchedulePage() {
                           <div className="flex flex-col gap-1.5 min-h-[115px]">
                             {shiftBookings.map((b) => {
                               const badge =
-                                STATUS_BADGE[b.status] || STATUS_BADGE.CONFIRMED;
+                                STATUS_BADGE[b.status] ||
+                                STATUS_BADGE.CONFIRMED;
                               return (
                                 <div
                                   key={b.bookingId}
@@ -1465,7 +1532,7 @@ export default function CourtSchedulePage() {
                                     : 18;
                               const isShiftPast = isPastSlot(
                                 wd.iso,
-                                `${String(shift.maxH - 1).padStart(2, '0')}:00`
+                                `${String(shift.maxH - 1).padStart(2, "0")}:00`,
                               );
                               if (isShiftPast) return null;
                               return (
@@ -1478,9 +1545,12 @@ export default function CourtSchedulePage() {
                                       Math.max(
                                         defaultSlotHour,
                                         wd.iso === formatDateIso(new Date())
-                                          ? Math.min(22, new Date().getHours() + 1)
-                                          : defaultSlotHour
-                                      )
+                                          ? Math.min(
+                                              22,
+                                              new Date().getHours() + 1,
+                                            )
+                                          : defaultSlotHour,
+                                      ),
                                     )
                                   }
                                   className="mt-auto py-1.5 rounded-xl border border-dashed border-slate-300 text-[11px] text-slate-400 hover:text-blue-600 hover:border-blue-400 hover:bg-blue-50/40 transition-colors cursor-pointer"
@@ -1498,7 +1568,7 @@ export default function CourtSchedulePage() {
               </tbody>
             </table>
           </div>
-        ) : viewMode === 'month' ? (
+        ) : viewMode === "month" ? (
           /* ======================== 3. VIEW THEO THÁNG ======================== */
           <div className="p-4 flex-1">
             <div className="grid grid-cols-7 gap-2 mb-2 text-center text-xs font-bold text-slate-600">
@@ -1525,21 +1595,19 @@ export default function CourtSchedulePage() {
                     onClick={() => {
                       if (cell.iso) {
                         setSelectedDate(cell.iso);
-                        setViewMode('day');
+                        setViewMode("day");
                       }
                     }}
                     className={`min-h-[115px] rounded-2xl p-2.5 border transition-all cursor-pointer flex flex-col justify-between hover:shadow-md ${
                       isToday
-                        ? 'border-blue-400 bg-blue-50/20'
-                        : 'border-slate-200 bg-white hover:border-blue-300'
+                        ? "border-blue-400 bg-blue-50/20"
+                        : "border-slate-200 bg-white hover:border-blue-300"
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <span
                         className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center ${
-                          isToday
-                            ? 'bg-blue-600 text-white'
-                            : 'text-slate-700'
+                          isToday ? "bg-blue-600 text-white" : "text-slate-700"
                         }`}
                       >
                         {cell.dayNum}
@@ -1555,10 +1623,12 @@ export default function CourtSchedulePage() {
                       <div className="my-1.5 space-y-1">
                         <div className="flex items-center justify-between text-[10px]">
                           <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">
-                            ✓ {cell.completedCount} xong
+                            <Check className="inline-block w-2.5 h-2.5 align-[-0.1em]" />{" "}
+                            {cell.completedCount} xong
                           </span>
                           <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-semibold">
-                            ⏳ {cell.pendingCount} chờ/đặt
+                            <Clock className="inline-block w-2.5 h-2.5 align-[-0.1em]" />{" "}
+                            {cell.pendingCount} chờ/đặt
                           </span>
                         </div>
                         {cell.bookings.slice(0, 1).map((b) => (
@@ -1593,10 +1663,12 @@ export default function CourtSchedulePage() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100">
               <div>
                 <h2 className="text-base font-extrabold text-slate-800">
-                  📋 Danh Sách & Xử Lý Đơn Đặt Sân Online (WBS 3.1.8 - S3-14)
+                  Danh Sách & Xử Lý Đơn Đặt Sân Online
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Chủ sân & Nhân viên lọc đơn, xác nhận giữ sân, từ chối (kèm lý do bắt buộc & tự động hoàn tiền) hoặc hủy đơn và gửi thông báo tức thì cho Người chơi.
+                  Chủ sân & Nhân viên lọc đơn, xác nhận giữ sân, từ chối (kèm lý
+                  do bắt buộc & tự động hoàn tiền) hoặc hủy đơn và gửi thông báo
+                  tức thì cho Người chơi.
                 </p>
               </div>
 
@@ -1605,7 +1677,7 @@ export default function CourtSchedulePage() {
                   type="text"
                   value={orderKeyword}
                   onChange={(e) => setOrderKeyword(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && loadOnlineOrders()}
+                  onKeyDown={(e) => e.key === "Enter" && loadOnlineOrders()}
                   placeholder="Tìm mã đơn, tên sân, khách..."
                   className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-500 w-56"
                 />
@@ -1614,7 +1686,7 @@ export default function CourtSchedulePage() {
                   onChange={(e) => setOrderPaymentFilter(e.target.value)}
                   className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500"
                 >
-                  <option value="ALL">💳 Mọi TT thanh toán</option>
+                  <option value="ALL">Mọi TT thanh toán</option>
                   <option value="PAID">Đã thanh toán đủ</option>
                   <option value="DEPOSIT_PAID">Đã đặt cọc</option>
                   <option value="UNPAID">Chưa thanh toán</option>
@@ -1649,26 +1721,37 @@ export default function CourtSchedulePage() {
                       <th className="p-3">Tổng tiền / Đã thu</th>
                       <th className="p-3">Trạng thái đơn</th>
                       <th className="p-3">Lý do từ chối / Ghi chú</th>
-                      <th className="p-3 text-right">Thao tác xử lý (Chủ sân / Staff)</th>
+                      <th className="p-3 text-right">
+                        Thao tác xử lý (Chủ sân / Staff)
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
                     {onlineOrders.map((ord) => {
-                      const badge = STATUS_BADGE[ord.status] || STATUS_BADGE.CONFIRMED;
-                      const bDate = String(ord.booking_date || '').slice(0, 10);
+                      const badge =
+                        STATUS_BADGE[ord.status] || STATUS_BADGE.CONFIRMED;
+                      const bDate = String(ord.booking_date || "").slice(0, 10);
                       return (
-                        <tr key={ord.booking_id} className="hover:bg-slate-50/70">
+                        <tr
+                          key={ord.booking_id}
+                          className="hover:bg-slate-50/70"
+                        >
                           <td className="p-3 font-mono font-bold text-blue-700">
                             #SPL-{ord.booking_id}
                           </td>
                           <td className="p-3">
-                            <div className="font-bold text-slate-800">{ord.court_name}</div>
+                            <div className="font-bold text-slate-800">
+                              {ord.court_name}
+                            </div>
                             <div className="text-[11px] text-slate-500">
-                              {ord.facility_name || ord.court_address} • {ord.sport_name}
+                              {ord.facility_name || ord.court_address} •{" "}
+                              {ord.sport_name}
                             </div>
                           </td>
                           <td className="p-3">
-                            <div className="font-bold text-slate-800">{formatDateVi(bDate)}</div>
+                            <div className="font-bold text-slate-800">
+                              {formatDateVi(bDate)}
+                            </div>
                             <div className="text-[11px] text-blue-600 font-semibold">
                               {ord.start_time} - {ord.end_time}
                             </div>
@@ -1678,14 +1761,20 @@ export default function CourtSchedulePage() {
                               {formatVnd(ord.total_price)}
                             </div>
                             <div className="text-[11px] text-slate-500">
-                              Đã thu: {formatVnd(ord.paid_amount || ord.deposit_amount || 0)} ({ord.payment_status})
+                              Đã thu:{" "}
+                              {formatVnd(
+                                ord.paid_amount || ord.deposit_amount || 0,
+                              )}{" "}
+                              ({ord.payment_status})
                             </div>
                           </td>
                           <td className="p-3">
                             <span
                               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border ${badge.bg} ${badge.text} ${badge.border}`}
                             >
-                              <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${badge.dot}`}
+                              />
                               {badge.label}
                             </span>
                           </td>
@@ -1695,34 +1784,46 @@ export default function CourtSchedulePage() {
                                 {ord.cancel_reason}
                               </span>
                             ) : (
-                              <span className="text-[11px] text-slate-400">—</span>
+                              <span className="text-[11px] text-slate-400">
+                                —
+                              </span>
                             )}
                           </td>
                           <td className="p-3 text-right">
                             <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
-                              {ord.status === 'PENDING' && (
+                              {ord.status === "PENDING" && (
                                 <button
                                   type="button"
                                   disabled={updatingStatus}
                                   onClick={() =>
-                                    handleChangeBookingStatus('CONFIRMED', ord.booking_id)
+                                    handleChangeBookingStatus(
+                                      "CONFIRMED",
+                                      ord.booking_id,
+                                    )
                                   }
-                                  className="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold cursor-pointer"
                                 >
-                                  ✓ Xác nhận
+                                  <Check className="w-3 h-3" />
+                                  Xác nhận
                                 </button>
                               )}
-                              {['PENDING', 'CONFIRMED'].includes(ord.status) && (
+                              {["PENDING", "CONFIRMED"].includes(
+                                ord.status,
+                              ) && (
                                 <>
                                   <button
                                     type="button"
                                     disabled={updatingStatus}
                                     onClick={() =>
-                                      handleChangeBookingStatus('CHECKED-IN', ord.booking_id)
+                                      handleChangeBookingStatus(
+                                        "CHECKED-IN",
+                                        ord.booking_id,
+                                      )
                                     }
-                                    className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
                                   >
-                                    🏃 Check-in
+                                    <Check className="w-3 h-3" />
+                                    Check-in
                                   </button>
                                   <button
                                     type="button"
@@ -1737,39 +1838,50 @@ export default function CourtSchedulePage() {
                                         totalPrice: ord.total_price,
                                       });
                                       setRejectReason(
-                                        'Sân bảo trì đột xuất / Không đủ điều kiện phục vụ khung giờ này'
+                                        "Sân bảo trì đột xuất / Không đủ điều kiện phục vụ khung giờ này",
                                       );
                                     }}
-                                    className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-bold cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-semibold cursor-pointer"
                                   >
-                                    ✕ Từ chối (Lý do)
+                                    <X className="w-3 h-3" />
+                                    Từ chối (Lý do)
                                   </button>
                                 </>
                               )}
-                              {['CONFIRMED', 'CHECKED-IN'].includes(ord.status) && (
+                              {["CONFIRMED", "CHECKED-IN"].includes(
+                                ord.status,
+                              ) && (
                                 <button
                                   type="button"
                                   disabled={updatingStatus}
                                   onClick={() =>
-                                    handleChangeBookingStatus('COMPLETED', ord.booking_id)
+                                    handleChangeBookingStatus(
+                                      "COMPLETED",
+                                      ord.booking_id,
+                                    )
                                   }
-                                  className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold cursor-pointer"
                                 >
-                                  💰 Hoàn thành
+                                  <Wallet className="w-3 h-3" />
+                                  Hoàn thành
                                 </button>
                               )}
-                              {ord.status !== 'CANCELLED' && ord.status !== 'COMPLETED' && (
-                                <button
-                                  type="button"
-                                  disabled={updatingStatus}
-                                  onClick={() =>
-                                    handleChangeBookingStatus('CANCELLED', ord.booking_id)
-                                  }
-                                  className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold cursor-pointer"
-                                >
-                                  Hủy
-                                </button>
-                              )}
+                              {ord.status !== "CANCELLED" &&
+                                ord.status !== "COMPLETED" && (
+                                  <button
+                                    type="button"
+                                    disabled={updatingStatus}
+                                    onClick={() =>
+                                      handleChangeBookingStatus(
+                                        "CANCELLED",
+                                        ord.booking_id,
+                                      )
+                                    }
+                                    className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold cursor-pointer"
+                                  >
+                                    Hủy
+                                  </button>
+                                )}
                             </div>
                           </td>
                         </tr>
@@ -1793,7 +1905,8 @@ export default function CourtSchedulePage() {
                   Đặt Sân Trực Tiếp Tại Quầy (Walk-in)
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Hệ thống tự động kiểm tra chống trùng giờ và tính giá theo khung giờ động.
+                  Hệ thống tự động kiểm tra chống trùng giờ và tính giá theo
+                  khung giờ động.
                 </p>
               </div>
               <button
@@ -1801,11 +1914,14 @@ export default function CourtSchedulePage() {
                 onClick={() => setIsBookingModalOpen(false)}
                 className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold cursor-pointer"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitWalkInBooking} className="mt-4 space-y-3.5">
+            <form
+              onSubmit={handleSubmitWalkInBooking}
+              className="mt-4 space-y-3.5"
+            >
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Chọn sân thể thao *
@@ -1863,11 +1979,11 @@ export default function CourtSchedulePage() {
                     className="w-full rounded-2xl border border-slate-300 px-3 py-2 text-xs md:text-sm focus:outline-none focus:border-blue-500"
                   >
                     {HOURS.map((h) => {
-                      const t = `${String(h).padStart(2, '0')}:00`;
+                      const t = `${String(h).padStart(2, "0")}:00`;
                       const disabled = isPastSlot(bookingForm.bookingDate, t);
                       return (
                         <option key={t} value={t} disabled={disabled}>
-                          {t} {disabled ? '(Đã qua)' : ''}
+                          {t} {disabled ? "(Đã qua)" : ""}
                         </option>
                       );
                     })}
@@ -1888,7 +2004,7 @@ export default function CourtSchedulePage() {
                     className="w-full rounded-2xl border border-slate-300 px-3 py-2 text-xs md:text-sm focus:outline-none focus:border-blue-500"
                   >
                     {HOURS.map((h) => {
-                      const t = `${String(h + 1).padStart(2, '0')}:00`;
+                      const t = `${String(h + 1).padStart(2, "0")}:00`;
                       return (
                         <option key={t} value={t}>
                           {t}
@@ -1971,7 +2087,9 @@ export default function CourtSchedulePage() {
                     className="w-full rounded-2xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:border-blue-500"
                   >
                     <option value="CONFIRMED">Đã xác nhận (Giữ sân)</option>
-                    <option value="CHECKED-IN">Khách nhận sân ngay (Check-in)</option>
+                    <option value="CHECKED-IN">
+                      Khách nhận sân ngay (Check-in)
+                    </option>
                     <option value="PENDING">Chờ xác nhận</option>
                   </select>
                 </div>
@@ -2004,7 +2122,7 @@ export default function CourtSchedulePage() {
                   disabled={submittingBooking || estimatedWalkInPrice <= 0}
                   className="px-5 py-2 rounded-2xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white text-xs font-semibold shadow-md cursor-pointer"
                 >
-                  {submittingBooking ? 'Đang lưu...' : 'Xác nhận đặt sân'}
+                  {submittingBooking ? "Đang lưu..." : "Xác nhận đặt sân"}
                 </button>
               </div>
             </form>
@@ -2030,7 +2148,7 @@ export default function CourtSchedulePage() {
                 onClick={() => setActiveBooking(null)}
                 className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold cursor-pointer"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -2044,20 +2162,22 @@ export default function CourtSchedulePage() {
               <div className="flex justify-between py-1.5 border-b border-slate-100">
                 <span className="text-slate-500">Ngày & Khung giờ:</span>
                 <span className="font-bold text-blue-600">
-                  {formatDateVi(activeBooking.bookingDate)} •{' '}
+                  {formatDateVi(activeBooking.bookingDate)} •{" "}
                   {activeBooking.startTime} - {activeBooking.endTime}
                 </span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-slate-100">
                 <span className="text-slate-500">Khách đặt sân:</span>
                 <span className="font-semibold text-slate-800">
-                  {activeBooking.playerName} (★ {activeBooking.reputationScore})
+                  {activeBooking.playerName} (
+                  <Star className="inline-block w-3 h-3 align-[-0.1em]" />{" "}
+                  {activeBooking.reputationScore})
                 </span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-slate-100">
                 <span className="text-slate-500">Số điện thoại:</span>
                 <span className="font-medium text-slate-700">
-                  {activeBooking.playerPhone || 'Chưa cập nhật'}
+                  {activeBooking.playerPhone || "Chưa cập nhật"}
                 </span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-slate-100">
@@ -2090,47 +2210,51 @@ export default function CourtSchedulePage() {
                 Thao tác chuyển trạng thái nhanh:
               </p>
               <div className="grid grid-cols-2 gap-2">
-                {activeBooking.status === 'PENDING' && (
+                {activeBooking.status === "PENDING" && (
                   <button
                     type="button"
                     disabled={updatingStatus}
-                    onClick={() => handleChangeBookingStatus('CONFIRMED')}
-                    className="py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                    onClick={() => handleChangeBookingStatus("CONFIRMED")}
+                    className="inline-flex items-center gap-1.5 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
                   >
-                    ✓ Xác nhận giữ sân
+                    <Check className="w-4 h-4" />
+                    Xác nhận giữ sân
                   </button>
                 )}
-                {['PENDING', 'CONFIRMED'].includes(activeBooking.status) && (
+                {["PENDING", "CONFIRMED"].includes(activeBooking.status) && (
                   <button
                     type="button"
                     disabled={updatingStatus}
-                    onClick={() => handleChangeBookingStatus('CHECKED-IN')}
-                    className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                    onClick={() => handleChangeBookingStatus("CHECKED-IN")}
+                    className="inline-flex items-center gap-1.5 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
                   >
-                    🏃 Khách nhận sân (Check-in)
+                    <Check className="w-4 h-4" />
+                    Khách nhận sân (Check-in)
                   </button>
                 )}
-                {['CONFIRMED', 'CHECKED-IN'].includes(activeBooking.status) && (
+                {["CONFIRMED", "CHECKED-IN"].includes(activeBooking.status) && (
                   <button
                     type="button"
                     disabled={updatingStatus}
-                    onClick={() => handleChangeBookingStatus('COMPLETED')}
-                    className="py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
+                    onClick={() => handleChangeBookingStatus("COMPLETED")}
+                    className="inline-flex items-center gap-1.5 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
                   >
-                    💰 Hoàn thành & Thu đủ tiền
+                    <Wallet className="w-4 h-4" />
+                    Hoàn thành & Thu đủ tiền
                   </button>
                 )}
-                {['PENDING', 'CONFIRMED'].includes(activeBooking.status) && (
+                {["PENDING", "CONFIRMED"].includes(activeBooking.status) && (
                   <button
                     type="button"
                     disabled={updatingStatus}
-                    onClick={() => handleChangeBookingStatus('NO-SHOW')}
-                    className="py-2 px-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
+                    onClick={() => handleChangeBookingStatus("NO-SHOW")}
+                    className="inline-flex items-center gap-1.5 py-2 px-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
                   >
-                    ⚠️ Khách không đến (No-show)
+                    <AlertTriangle className="w-4 h-4" />
+                    Khách không đến (No-show)
                   </button>
                 )}
-                {['PENDING', 'CONFIRMED'].includes(activeBooking.status) && (
+                {["PENDING", "CONFIRMED"].includes(activeBooking.status) && (
                   <button
                     type="button"
                     disabled={updatingStatus}
@@ -2145,23 +2269,27 @@ export default function CourtSchedulePage() {
                         totalPrice: activeBooking.totalPrice,
                       });
                       setRejectReason(
-                        'Sân bảo trì đột xuất / Không đủ điều kiện phục vụ khung giờ này'
+                        "Sân bảo trì đột xuất / Không đủ điều kiện phục vụ khung giờ này",
                       );
                     }}
-                    className="py-2 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-semibold cursor-pointer col-span-2"
+                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-semibold cursor-pointer col-span-2"
                   >
-                    🚫 Từ chối đơn đặt Online (Kèm lý do & Thông báo Người chơi)
+                    <Ban className="w-3.5 h-3.5" />
+                    Từ chối đơn đặt Online (kèm lý do & thông báo người chơi)
                   </button>
                 )}
-                {activeBooking.status !== 'CANCELLED' &&
-                  activeBooking.status !== 'COMPLETED' && (
+                {activeBooking.status !== "CANCELLED" &&
+                  activeBooking.status !== "COMPLETED" && (
                     <button
                       type="button"
                       disabled={updatingStatus}
-                      onClick={() => handleChangeBookingStatus('CANCELLED')}
+                      onClick={() => handleChangeBookingStatus("CANCELLED")}
                       className="py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-semibold cursor-pointer col-span-2"
                     >
-                      ✕ Hủy lịch đặt sân này
+                      <span className="inline-flex items-center gap-1.5">
+                        <X className="w-3.5 h-3.5" />
+                        Hủy lịch đặt sân này
+                      </span>
                     </button>
                   )}
               </div>
@@ -2175,19 +2303,23 @@ export default function CourtSchedulePage() {
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-lg font-bold text-slate-800">
-                🔧 Khóa Khung Giờ Bảo Trì Sân
+              <h3 className="flex items-center gap-2 text-lg font-bold text-slate-800">
+                <Wrench className="w-4 h-4 text-amber-600" />
+                Khóa Khung Giờ Bảo Trì Sân
               </h3>
               <button
                 type="button"
                 onClick={() => setIsMaintModalOpen(false)}
                 className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold cursor-pointer"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitMaintenance} className="mt-4 space-y-3.5">
+            <form
+              onSubmit={handleSubmitMaintenance}
+              className="mt-4 space-y-3.5"
+            >
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Chọn sân bảo trì *
@@ -2238,7 +2370,7 @@ export default function CourtSchedulePage() {
                     className="w-full rounded-2xl border border-slate-300 px-2.5 py-2 text-xs"
                   >
                     {HOURS.map((h) => {
-                      const t = `${String(h).padStart(2, '0')}:00`;
+                      const t = `${String(h).padStart(2, "0")}:00`;
                       return (
                         <option key={t} value={t}>
                           {t}
@@ -2259,7 +2391,7 @@ export default function CourtSchedulePage() {
                     className="w-full rounded-2xl border border-slate-300 px-2.5 py-2 text-xs"
                   >
                     {HOURS.map((h) => {
-                      const t = `${String(h + 1).padStart(2, '0')}:00`;
+                      const t = `${String(h + 1).padStart(2, "0")}:00`;
                       return (
                         <option key={t} value={t}>
                           {t}
@@ -2310,9 +2442,6 @@ export default function CourtSchedulePage() {
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
-                <span className="text-[11px] font-bold text-amber-700 uppercase">
-                  WBS 3.1.8 • Từ chối đơn đặt Online
-                </span>
                 <h3 className="text-lg font-bold text-slate-800">
                   Từ Chối Đơn #SPL-{rejectModalBooking.bookingId}
                 </h3>
@@ -2320,22 +2449,28 @@ export default function CourtSchedulePage() {
               <button
                 type="button"
                 onClick={() => setRejectModalBooking(null)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold cursor-pointer"
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleConfirmRejectBooking} className="mt-4 space-y-3.5">
+            <form
+              onSubmit={handleConfirmRejectBooking}
+              className="mt-4 space-y-3.5"
+            >
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1">
                 <div className="flex justify-between">
                   <span className="text-slate-500">Sân:</span>
-                  <strong className="text-slate-800">{rejectModalBooking.courtName}</strong>
+                  <strong className="text-slate-800">
+                    {rejectModalBooking.courtName}
+                  </strong>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Khung giờ:</span>
                   <strong className="text-blue-600">
-                    {formatDateVi(rejectModalBooking.bookingDate)} ({rejectModalBooking.startTime} -{' '}
+                    {formatDateVi(rejectModalBooking.bookingDate)} (
+                    {rejectModalBooking.startTime} -{" "}
                     {rejectModalBooking.endTime})
                   </strong>
                 </div>
@@ -2353,10 +2488,10 @@ export default function CourtSchedulePage() {
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   {[
-                    'Sân đang bảo trì đột xuất tại khung giờ này',
-                    'Sự cố thời tiết / Mất điện khu vực cụm sân',
-                    'Trùng lịch giải đấu nội bộ của cơ sở',
-                    'Không xác minh được thông tin thanh toán cọc',
+                    "Sân đang bảo trì đột xuất tại khung giờ này",
+                    "Sự cố thời tiết / Mất điện khu vực cụm sân",
+                    "Trùng lịch giải đấu nội bộ của cơ sở",
+                    "Không xác minh được thông tin thanh toán cọc",
                   ].map((preset) => (
                     <button
                       key={preset}
@@ -2383,7 +2518,9 @@ export default function CourtSchedulePage() {
                   className="w-full rounded-2xl border border-slate-300 px-3.5 py-2 text-xs md:text-sm focus:outline-none focus:border-amber-500"
                 />
                 <p className="text-[11px] text-slate-500 mt-1">
-                  * Hệ thống sẽ tự động hoàn lại 100% số tiền khách đã thanh toán/đặt cọc (nếu có) và gửi thông báo kèm lý do này đến tài khoản Người chơi.
+                  * Hệ thống sẽ tự động hoàn lại 100% số tiền khách đã thanh
+                  toán/đặt cọc (nếu có) và gửi thông báo kèm lý do này đến tài
+                  khoản Người chơi.
                 </p>
               </div>
 
@@ -2400,7 +2537,9 @@ export default function CourtSchedulePage() {
                   disabled={rejectSubmitting || !rejectReason.trim()}
                   className="px-5 py-2 rounded-2xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold shadow-md cursor-pointer"
                 >
-                  {rejectSubmitting ? 'Đang xử lý...' : 'Xác nhận Từ chối & Thông báo'}
+                  {rejectSubmitting
+                    ? "Đang xử lý..."
+                    : "Xác nhận Từ chối & Thông báo"}
                 </button>
               </div>
             </form>

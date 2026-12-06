@@ -1,12 +1,26 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect } from "react";
 import {
   initiateBookingPaymentApi,
   triggerSandboxWebhookApi,
   confirmVietQrPaymentApi,
   type PaymentSessionResponse,
   type VietQrPayload,
-} from './booking.api';
-import { formatCurrency } from '../../shared/utils/format';
+} from "./booking.api";
+import { formatCurrency } from "../../shared/utils/format";
+import AppIcon from "../../shared/components/AppIcon";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  Clock,
+  Landmark,
+  Lock,
+  ShieldCheck,
+  Smartphone,
+  Timer,
+  Wallet,
+  X,
+} from "lucide-react";
 
 /** Thời gian giữ chỗ mặc định (10 phút) — đồng bộ với HOLD_DURATION_MINUTES ở backend */
 const DEFAULT_HOLD_SECONDS = 600;
@@ -21,7 +35,7 @@ interface PaymentSandboxModalProps {
   endTime: string;
   totalPrice: number;
   paidAmount?: number;
-  initialTab?: 'VNPAY' | 'MOMO' | 'VIETQR';
+  initialTab?: "VNPAY" | "MOMO" | "VIETQR";
   onClose: () => void;
   onPaymentSuccess: () => void;
 }
@@ -32,7 +46,9 @@ interface PaymentSandboxModalProps {
  */
 function OfflineQrSvg({ value }: { value: string }) {
   const size = 21;
-  const cells: boolean[][] = Array.from({ length: size }, () => Array(size).fill(false));
+  const cells: boolean[][] = Array.from({ length: size }, () =>
+    Array(size).fill(false),
+  );
 
   const drawFinder = (r0: number, c0: number) => {
     for (let r = 0; r < 7; r++) {
@@ -57,20 +73,26 @@ function OfflineQrSvg({ value }: { value: string }) {
   for (let r = 0; r < size; r++) {
     for (let c = 0; c < size; c++) {
       const inFinder =
-        (r < 8 && c < 8) || (r < 8 && c >= size - 8) || (r >= size - 8 && c < 8);
+        (r < 8 && c < 8) ||
+        (r < 8 && c >= size - 8) ||
+        (r >= size - 8 && c < 8);
       if (inFinder) continue;
       if (r === 6 || c === 6) {
         cells[r][c] = (r + c) % 2 === 0;
         continue;
       }
       const bitIdx = (r * size + c) % 31;
-      const charCode = value.charCodeAt((r * 7 + c * 13) % Math.max(1, value.length)) || 7;
-      cells[r][c] = ((hash >>> bitIdx) ^ charCode + r * c) % 2 === 0;
+      const charCode =
+        value.charCodeAt((r * 7 + c * 13) % Math.max(1, value.length)) || 7;
+      cells[r][c] = ((hash >>> bitIdx) ^ (charCode + r * c)) % 2 === 0;
     }
   }
 
   return (
-    <svg viewBox={`0 0 ${size + 4} ${size + 4}`} className="w-48 h-48 mx-auto bg-white p-2 rounded-xl border border-gray-200">
+    <svg
+      viewBox={`0 0 ${size + 4} ${size + 4}`}
+      className="w-48 h-48 mx-auto bg-white p-2 rounded-xl border border-gray-200"
+    >
       <rect width={size + 4} height={size + 4} fill="#ffffff" />
       {cells.map((row, rIdx) =>
         row.map((filled, cIdx) =>
@@ -83,8 +105,8 @@ function OfflineQrSvg({ value }: { value: string }) {
               height={1}
               fill="#111827"
             />
-          ) : null
-        )
+          ) : null,
+        ),
       )}
     </svg>
   );
@@ -100,12 +122,16 @@ export default function PaymentSandboxModal({
   endTime,
   totalPrice,
   paidAmount = 0,
-  initialTab = 'VNPAY',
+  initialTab = "VNPAY",
   onClose,
   onPaymentSuccess,
 }: PaymentSandboxModalProps) {
-  const [activeTab, setActiveTab] = useState<'VNPAY' | 'MOMO' | 'VIETQR'>(initialTab);
-  const [paymentType, setPaymentType] = useState<'FULL_PAYMENT' | 'DEPOSIT'>('FULL_PAYMENT');
+  const [activeTab, setActiveTab] = useState<"VNPAY" | "MOMO" | "VIETQR">(
+    initialTab,
+  );
+  const [paymentType, setPaymentType] = useState<"FULL_PAYMENT" | "DEPOSIT">(
+    "FULL_PAYMENT",
+  );
   const [session, setSession] = useState<PaymentSessionResponse | null>(null);
   const [loadingSession, setLoadingSession] = useState(false);
   const [processingWebhook, setProcessingWebhook] = useState(false);
@@ -124,9 +150,10 @@ export default function PaymentSandboxModal({
   } | null>(null);
 
   const [qrImgError, setQrImgError] = useState(false);
-  const [bankRefCode, setBankRefCode] = useState('');
+  const [bankRefCode, setBankRefCode] = useState("");
   const [copiedField, setCopiedField] = useState<string | null>(null);
-  const [remainingSeconds, setRemainingSeconds] = useState(DEFAULT_HOLD_SECONDS);
+  const [remainingSeconds, setRemainingSeconds] =
+    useState(DEFAULT_HOLD_SECONDS);
   const [isHeldBooking, setIsHeldBooking] = useState(true);
 
   // Mở modal cho một đơn mới -> đặt lại thời gian giữ chỗ mặc định
@@ -170,7 +197,7 @@ export default function PaymentSandboxModal({
 
     initiateBookingPaymentApi(bookingId, {
       paymentMethod: activeTab,
-      paymentType: paidAmount > 0 ? 'FULL_PAYMENT' : paymentType,
+      paymentType: paidAmount > 0 ? "FULL_PAYMENT" : paymentType,
     })
       .then((data) => {
         if (!cancelled) {
@@ -180,7 +207,9 @@ export default function PaymentSandboxModal({
       .catch((err: unknown) => {
         if (!cancelled) {
           const e = err as { response?: { data?: { message?: string } } };
-          setErrorMsg(e.response?.data?.message || 'Không thể khởi tạo phiên thanh toán.');
+          setErrorMsg(
+            e.response?.data?.message || "Không thể khởi tạo phiên thanh toán.",
+          );
         }
       })
       .finally(() => {
@@ -197,12 +226,15 @@ export default function PaymentSandboxModal({
   const remainingTotal = Math.max(0, totalPrice - paidAmount);
   const currentAmount =
     session?.amount ||
-    (paymentType === 'DEPOSIT' && paidAmount === 0
+    (paymentType === "DEPOSIT" && paidAmount === 0
       ? Math.round(totalPrice * 0.3)
       : remainingTotal);
 
-  const minutesLeft = String(Math.floor(remainingSeconds / 60)).padStart(2, '0');
-  const secondsLeft = String(remainingSeconds % 60).padStart(2, '0');
+  const minutesLeft = String(Math.floor(remainingSeconds / 60)).padStart(
+    2,
+    "0",
+  );
+  const secondsLeft = String(remainingSeconds % 60).padStart(2, "0");
   const holdExpired = isHeldBooking && remainingSeconds <= 0;
 
   function handleCopy(text: string, label: string) {
@@ -215,7 +247,9 @@ export default function PaymentSandboxModal({
   async function handleSimulateSandboxSuccess() {
     if (!session) return;
     if (holdExpired) {
-      setErrorMsg('Thời gian giữ chỗ đã hết. Vui lòng đóng cửa sổ và chọn lại khung giờ để đặt sân.');
+      setErrorMsg(
+        "Thời gian giữ chỗ đã hết. Vui lòng đóng cửa sổ và chọn lại khung giờ để đặt sân.",
+      );
       return;
     }
     setProcessingWebhook(true);
@@ -225,14 +259,19 @@ export default function PaymentSandboxModal({
 
     try {
       const payload = session.sandboxGateway.webhookPayloads.success;
-      const res = await triggerSandboxWebhookApi(payload as unknown as Record<string, unknown>);
+      const res = await triggerSandboxWebhookApi(
+        payload as unknown as Record<string, unknown>,
+      );
       const result = res.data;
 
       // Tiền về sau khi hết hạn giữ chỗ & khung giờ đã bị người khác đặt -> server hoàn tiền, không xác nhận
-      if (result?.status === 'REFUNDED' || result?.booking?.status === 'EXPIRED') {
+      if (
+        result?.status === "REFUNDED" ||
+        result?.booking?.status === "EXPIRED"
+      ) {
         setErrorMsg(
           result?.message ||
-            'Thanh toán về sau khi giữ chỗ đã hết hạn và khung giờ đã có người đặt. Hệ thống đã hoàn tiền 100% cho bạn.'
+            "Thanh toán về sau khi giữ chỗ đã hết hạn và khung giờ đã có người đặt. Hệ thống đã hoàn tiền 100% cho bạn.",
         );
         onPaymentSuccess();
         return;
@@ -247,7 +286,9 @@ export default function PaymentSandboxModal({
       onPaymentSuccess();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setErrorMsg(e.response?.data?.message || 'Lỗi khi xử lý Webhook thanh toán.');
+      setErrorMsg(
+        e.response?.data?.message || "Lỗi khi xử lý Webhook thanh toán.",
+      );
     } finally {
       setProcessingWebhook(false);
     }
@@ -257,7 +298,9 @@ export default function PaymentSandboxModal({
   async function handleSimulateSandboxFailure() {
     if (!session) return;
     if (holdExpired) {
-      setErrorMsg('Thời gian giữ chỗ đã hết. Vui lòng đóng cửa sổ và chọn lại khung giờ để đặt sân.');
+      setErrorMsg(
+        "Thời gian giữ chỗ đã hết. Vui lòng đóng cửa sổ và chọn lại khung giờ để đặt sân.",
+      );
       return;
     }
     setProcessingWebhook(true);
@@ -266,7 +309,9 @@ export default function PaymentSandboxModal({
 
     try {
       const payload = session.sandboxGateway.webhookPayloads.failed;
-      const res = await triggerSandboxWebhookApi(payload as unknown as Record<string, unknown>);
+      const res = await triggerSandboxWebhookApi(
+        payload as unknown as Record<string, unknown>,
+      );
       setGatewayFailedInfo({
         message:
           res.data?.message ||
@@ -275,7 +320,7 @@ export default function PaymentSandboxModal({
       });
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setErrorMsg(e.response?.data?.message || 'Lỗi khi gửi Webhook thất bại.');
+      setErrorMsg(e.response?.data?.message || "Lỗi khi gửi Webhook thất bại.");
     } finally {
       setProcessingWebhook(false);
     }
@@ -291,15 +336,17 @@ export default function PaymentSandboxModal({
     try {
       await triggerSandboxWebhookApi({
         ...session.sandboxGateway.webhookPayloads.success,
-        signature: 'forged_hmac_sha512_invalid_signature_attack_test_000000',
+        signature: "forged_hmac_sha512_invalid_signature_attack_test_000000",
       });
     } catch (err: unknown) {
-      const e = err as { response?: { status?: number; data?: { message?: string } } };
+      const e = err as {
+        response?: { status?: number; data?: { message?: string } };
+      };
       setSecurityAlertMsg(
-        `🛡️ [Chặn thành công - HTTP ${e.response?.status || 400}]: ${
+        `[Chặn thành công - HTTP ${e.response?.status || 400}]: ${
           e.response?.data?.message ||
-          'Chữ ký số HMAC-SHA512 không hợp lệ! Server đã từ chối gói tin giả mạo.'
-        }`
+          "Chữ ký số HMAC-SHA512 không hợp lệ! Server đã từ chối gói tin giả mạo."
+        }`,
       );
     } finally {
       setProcessingWebhook(false);
@@ -309,7 +356,9 @@ export default function PaymentSandboxModal({
   // [S3-09] Xác nhận thanh toán qua phương án dự phòng VietQR Napas 247
   async function handleConfirmVietQr() {
     if (holdExpired) {
-      setErrorMsg('Thời gian giữ chỗ đã hết. Vui lòng đóng cửa sổ và chọn lại khung giờ để đặt sân.');
+      setErrorMsg(
+        "Thời gian giữ chỗ đã hết. Vui lòng đóng cửa sổ và chọn lại khung giờ để đặt sân.",
+      );
       return;
     }
     setProcessingWebhook(true);
@@ -318,37 +367,45 @@ export default function PaymentSandboxModal({
 
     try {
       const res = await confirmVietQrPaymentApi(bookingId, {
-        paymentType: paidAmount > 0 ? 'FULL_PAYMENT' : paymentType,
+        paymentType: paidAmount > 0 ? "FULL_PAYMENT" : paymentType,
         bankRefCode: bankRefCode.trim() || `NAPAS247-${Date.now()}`,
         amount: currentAmount,
       });
 
       const result = res.data;
-      if (result?.status === 'REFUNDED' || result?.booking?.status === 'EXPIRED') {
+      if (
+        result?.status === "REFUNDED" ||
+        result?.booking?.status === "EXPIRED"
+      ) {
         setErrorMsg(
           result?.message ||
-            'Thanh toán về sau khi giữ chỗ đã hết hạn và khung giờ đã có người đặt. Hệ thống đã hoàn tiền 100% cho bạn.'
+            "Thanh toán về sau khi giữ chỗ đã hết hạn và khung giờ đã có người đặt. Hệ thống đã hoàn tiền 100% cho bạn.",
         );
         onPaymentSuccess();
         return;
       }
 
       setPaymentCompleted({
-        orderCode: res.data?.orderCode || session?.orderCode || `VIETQR-SPL${bookingId}`,
-        gatewayTransId: res.data?.gatewayTransId || bankRefCode.trim() || 'VIETQR-NAPAS247',
+        orderCode:
+          res.data?.orderCode || session?.orderCode || `VIETQR-SPL${bookingId}`,
+        gatewayTransId:
+          res.data?.gatewayTransId || bankRefCode.trim() || "VIETQR-NAPAS247",
         amount: currentAmount,
-        method: 'VIETQR',
+        method: "VIETQR",
       });
       onPaymentSuccess();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setErrorMsg(e.response?.data?.message || 'Không thể xác nhận giao dịch VietQR.');
+      setErrorMsg(
+        e.response?.data?.message || "Không thể xác nhận giao dịch VietQR.",
+      );
     } finally {
       setProcessingWebhook(false);
     }
   }
 
-  const vietQrData = gatewayFailedInfo?.vietQrFallback || session?.vietQrFallback;
+  const vietQrData =
+    gatewayFailedInfo?.vietQrFallback || session?.vietQrFallback;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-in fade-in overflow-y-auto">
@@ -361,14 +418,15 @@ export default function PaymentSandboxModal({
                 Đơn #SPL-{bookingId}
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                🔒 Bảo mật HMAC-SHA512
+                <AppIcon icon={Lock} /> Bảo mật HMAC-SHA512
               </span>
             </div>
             <h3 className="text-lg font-extrabold text-gray-900 mt-1.5">
               Cổng Thanh Toán Trực Tuyến & Dự Phòng VietQR
             </h3>
             <p className="text-xs text-gray-500 mt-0.5">
-              {courtName} {facilityName ? `· ${facilityName}` : ''} ({bookingDate} · {startTime} - {endTime})
+              {courtName} {facilityName ? `· ${facilityName}` : ""} (
+              {bookingDate} · {startTime} - {endTime})
             </p>
           </div>
           <button
@@ -376,7 +434,7 @@ export default function PaymentSandboxModal({
             onClick={onClose}
             className="text-gray-400 hover:text-gray-700 text-lg p-1.5 rounded-xl hover:bg-gray-100 cursor-pointer"
           >
-            ✕
+            <AppIcon icon={X} />
           </button>
         </div>
 
@@ -384,7 +442,7 @@ export default function PaymentSandboxModal({
         {paymentCompleted ? (
           <div className="py-6 text-center space-y-4">
             <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto text-3xl font-bold shadow-xs">
-              ✓
+              <AppIcon icon={Check} />
             </div>
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-emerald-600">
@@ -394,23 +452,37 @@ export default function PaymentSandboxModal({
                 Đã thanh toán {formatCurrency(paymentCompleted.amount)}
               </h4>
               <p className="text-xs text-gray-500 mt-1">
-                Đơn đặt sân <strong>#SPL-{bookingId}</strong> đã tự động chuyển sang trạng thái{' '}
-                <strong className="text-emerald-700">ĐÃ XÁC NHẬN (CONFIRMED)</strong>.
+                Đơn đặt sân <strong>#SPL-{bookingId}</strong> đã tự động chuyển
+                sang trạng thái{" "}
+                <strong className="text-emerald-700">
+                  ĐÃ XÁC NHẬN (CONFIRMED)
+                </strong>
+                .
               </p>
             </div>
 
             <div className="bg-gray-50 rounded-2xl p-4 text-left text-xs space-y-2 border border-gray-200 max-w-md mx-auto">
               <div className="flex justify-between">
-                <span className="text-gray-500">Mã đơn giao dịch (Order Code):</span>
-                <span className="font-mono font-bold text-gray-900">{paymentCompleted.orderCode}</span>
+                <span className="text-gray-500">
+                  Mã đơn giao dịch (Order Code):
+                </span>
+                <span className="font-mono font-bold text-gray-900">
+                  {paymentCompleted.orderCode}
+                </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-500">Mã đối soát cổng (Gateway ID):</span>
-                <span className="font-mono font-bold text-blue-700">{paymentCompleted.gatewayTransId}</span>
+                <span className="text-gray-500">
+                  Mã đối soát cổng (Gateway ID):
+                </span>
+                <span className="font-mono font-bold text-blue-700">
+                  {paymentCompleted.gatewayTransId}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-500">Phương thức thanh toán:</span>
-                <span className="font-bold text-gray-900">{paymentCompleted.method}</span>
+                <span className="font-bold text-gray-900">
+                  {paymentCompleted.method}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-500">Sân & Khung giờ:</span>
@@ -435,8 +507,11 @@ export default function PaymentSandboxModal({
             {/* Thông báo: trả 30% hoặc 100% là khoá lịch ngay, không cần chủ sân xác nhận */}
             {paidAmount === 0 && (
               <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 leading-relaxed">
-                <strong>🔒 Trả 30% hoặc 100% để khoá lịch ngay</strong> — không cần chủ sân xác nhận.
-                Thanh toán xong đơn chuyển sang “Đã xác nhận”; nếu cọc 30% thì phần còn lại thanh toán tại sân.
+                <strong>
+                  <AppIcon icon={Lock} /> Trả 30% hoặc 100% để khoá lịch ngay
+                </strong>{" "}
+                — không cần chủ sân xác nhận. Thanh toán xong đơn chuyển sang
+                “Đã xác nhận”; nếu cọc 30% thì phần còn lại thanh toán tại sân.
               </div>
             )}
 
@@ -445,15 +520,17 @@ export default function PaymentSandboxModal({
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
-                  onClick={() => setPaymentType('FULL_PAYMENT')}
+                  onClick={() => setPaymentType("FULL_PAYMENT")}
                   className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
-                    paymentType === 'FULL_PAYMENT'
-                      ? 'border-blue-600 bg-blue-50/60 ring-2 ring-blue-600/20'
-                      : 'border-gray-200 hover:bg-gray-50'
+                    paymentType === "FULL_PAYMENT"
+                      ? "border-blue-600 bg-blue-50/60 ring-2 ring-blue-600/20"
+                      : "border-gray-200 hover:bg-gray-50"
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-gray-900">Thanh toán đủ (100%)</span>
+                    <span className="text-xs font-bold text-gray-900">
+                      Thanh toán đủ (100%)
+                    </span>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
                       Khuyên dùng
                     </span>
@@ -468,15 +545,17 @@ export default function PaymentSandboxModal({
 
                 <button
                   type="button"
-                  onClick={() => setPaymentType('DEPOSIT')}
+                  onClick={() => setPaymentType("DEPOSIT")}
                   className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
-                    paymentType === 'DEPOSIT'
-                      ? 'border-blue-600 bg-blue-50/60 ring-2 ring-blue-600/20'
-                      : 'border-gray-200 hover:bg-gray-50'
+                    paymentType === "DEPOSIT"
+                      ? "border-blue-600 bg-blue-50/60 ring-2 ring-blue-600/20"
+                      : "border-gray-200 hover:bg-gray-50"
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-gray-900">Đặt cọc giữ sân (30%)</span>
+                    <span className="text-xs font-bold text-gray-900">
+                      Đặt cọc giữ sân (30%)
+                    </span>
                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
                       Cọc trước
                     </span>
@@ -485,7 +564,9 @@ export default function PaymentSandboxModal({
                     {formatCurrency(Math.round(totalPrice * 0.3))}
                   </p>
                   <p className="text-[11px] text-gray-500 mt-0.5">
-                    Khoá lịch ngay bằng cọc 30%; còn lại {formatCurrency(totalPrice - Math.round(totalPrice * 0.3))} trả tại sân
+                    Khoá lịch ngay bằng cọc 30%; còn lại{" "}
+                    {formatCurrency(totalPrice - Math.round(totalPrice * 0.3))}{" "}
+                    trả tại sân
                   </p>
                 </button>
               </div>
@@ -501,15 +582,16 @@ export default function PaymentSandboxModal({
                   <span
                     className={`text-xs font-mono font-semibold px-2.5 py-0.5 rounded-lg border ${
                       holdExpired || remainingSeconds <= 60
-                        ? 'text-red-700 bg-red-50 border-red-200'
-                        : 'text-amber-700 bg-amber-50 border-amber-200'
+                        ? "text-red-700 bg-red-50 border-red-200"
+                        : "text-amber-700 bg-amber-50 border-amber-200"
                     }`}
                   >
-                    ⏱ Giữ chỗ: {minutesLeft}:{secondsLeft}
+                    <AppIcon icon={Timer} /> Giữ chỗ: {minutesLeft}:
+                    {secondsLeft}
                   </span>
                 ) : (
                   <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-lg border border-emerald-200">
-                    ✓ Đơn đã xác nhận
+                    <AppIcon icon={Check} /> Đơn đã xác nhận
                   </span>
                 )}
               </div>
@@ -518,17 +600,21 @@ export default function PaymentSandboxModal({
                 <button
                   type="button"
                   onClick={() => {
-                    setActiveTab('VNPAY');
+                    setActiveTab("VNPAY");
                     setGatewayFailedInfo(null);
                   }}
                   className={`p-2.5 rounded-xl border text-center transition cursor-pointer ${
-                    activeTab === 'VNPAY'
-                      ? 'border-blue-600 bg-blue-600 text-white font-bold shadow-xs'
-                      : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50 font-semibold'
+                    activeTab === "VNPAY"
+                      ? "border-blue-600 bg-blue-600 text-white font-bold shadow-xs"
+                      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 font-semibold"
                   }`}
                 >
-                  <div className="text-xs">🏦 VNPay Sandbox</div>
-                  <div className={`text-[10px] mt-0.5 ${activeTab === 'VNPAY' ? 'text-blue-100' : 'text-gray-400'}`}>
+                  <div className="text-xs">
+                    <AppIcon icon={Landmark} /> VNPay Sandbox
+                  </div>
+                  <div
+                    className={`text-[10px] mt-0.5 ${activeTab === "VNPAY" ? "text-blue-100" : "text-gray-400"}`}
+                  >
                     Cổng ATM / QR Sandbox
                   </div>
                 </button>
@@ -536,17 +622,21 @@ export default function PaymentSandboxModal({
                 <button
                   type="button"
                   onClick={() => {
-                    setActiveTab('MOMO');
+                    setActiveTab("MOMO");
                     setGatewayFailedInfo(null);
                   }}
                   className={`p-2.5 rounded-xl border text-center transition cursor-pointer ${
-                    activeTab === 'MOMO'
-                      ? 'border-pink-600 bg-pink-600 text-white font-bold shadow-xs'
-                      : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50 font-semibold'
+                    activeTab === "MOMO"
+                      ? "border-pink-600 bg-pink-600 text-white font-bold shadow-xs"
+                      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 font-semibold"
                   }`}
                 >
-                  <div className="text-xs">👛 MoMo Sandbox</div>
-                  <div className={`text-[10px] mt-0.5 ${activeTab === 'MOMO' ? 'text-pink-100' : 'text-gray-400'}`}>
+                  <div className="text-xs">
+                    <AppIcon icon={Wallet} /> MoMo Sandbox
+                  </div>
+                  <div
+                    className={`text-[10px] mt-0.5 ${activeTab === "MOMO" ? "text-pink-100" : "text-gray-400"}`}
+                  >
                     Ví điện tử Sandbox
                   </div>
                 </button>
@@ -554,17 +644,21 @@ export default function PaymentSandboxModal({
                 <button
                   type="button"
                   onClick={() => {
-                    setActiveTab('VIETQR');
+                    setActiveTab("VIETQR");
                     setGatewayFailedInfo(null);
                   }}
                   className={`p-2.5 rounded-xl border text-center transition cursor-pointer ${
-                    activeTab === 'VIETQR'
-                      ? 'border-emerald-600 bg-emerald-600 text-white font-bold shadow-xs'
-                      : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50 font-semibold'
+                    activeTab === "VIETQR"
+                      ? "border-emerald-600 bg-emerald-600 text-white font-bold shadow-xs"
+                      : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 font-semibold"
                   }`}
                 >
-                  <div className="text-xs">📲 VietQR Napas 247</div>
-                  <div className={`text-[10px] mt-0.5 ${activeTab === 'VIETQR' ? 'text-emerald-100' : 'text-gray-400'}`}>
+                  <div className="text-xs">
+                    <AppIcon icon={Smartphone} /> VietQR Napas 247
+                  </div>
+                  <div
+                    className={`text-[10px] mt-0.5 ${activeTab === "VIETQR" ? "text-emerald-100" : "text-gray-400"}`}
+                  >
                     Phương án dự phòng (R2)
                   </div>
                 </button>
@@ -575,24 +669,30 @@ export default function PaymentSandboxModal({
             {gatewayFailedInfo && (
               <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs space-y-2.5">
                 <div className="flex items-start gap-2.5">
-                  <span className="text-base">⚠️</span>
+                  <span className="text-base">
+                    <AppIcon icon={AlertTriangle} />
+                  </span>
                   <div className="flex-1">
                     <p className="font-bold text-amber-900">
-                      Cổng thanh toán {activeTab} thông báo giao dịch không thành công!
+                      Cổng thanh toán {activeTab} thông báo giao dịch không
+                      thành công!
                     </p>
-                    <p className="mt-0.5 text-amber-800">{gatewayFailedInfo.message}</p>
+                    <p className="mt-0.5 text-amber-800">
+                      {gatewayFailedInfo.message}
+                    </p>
                   </div>
                 </div>
                 <div className="flex justify-end">
                   <button
                     type="button"
                     onClick={() => {
-                      setActiveTab('VIETQR');
+                      setActiveTab("VIETQR");
                       setGatewayFailedInfo(null);
                     }}
                     className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs cursor-pointer transition"
                   >
-                    👉 Chuyển ngay sang Quét mã VietQR Dự phòng (S3-09)
+                    <AppIcon icon={ArrowRight} /> Chuyển ngay sang Quét mã
+                    VietQR Dự phòng (S3-09)
                   </button>
                 </div>
               </div>
@@ -607,17 +707,19 @@ export default function PaymentSandboxModal({
 
             {holdExpired && (
               <div className="p-3.5 rounded-2xl bg-red-50 border border-red-300 text-red-700 text-xs space-y-1">
-                <p className="font-bold">⏰ Đã hết 10 phút giữ chỗ</p>
+                <p className="font-bold">
+                  <AppIcon icon={Clock} /> Đã hết 10 phút giữ chỗ
+                </p>
                 <p>
-                  Khung giờ này đã được tự động mở lại cho người khác đặt. Vui lòng đóng cửa sổ
-                  và chọn lại khung giờ để đặt sân.
+                  Khung giờ này đã được tự động mở lại cho người khác đặt. Vui
+                  lòng đóng cửa sổ và chọn lại khung giờ để đặt sân.
                 </p>
               </div>
             )}
 
             {errorMsg && (
               <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-600 text-xs font-medium">
-                ⚠️ {errorMsg}
+                <AppIcon icon={AlertTriangle} /> {errorMsg}
               </div>
             )}
 
@@ -626,7 +728,7 @@ export default function PaymentSandboxModal({
               <div className="py-10 text-center text-gray-500 text-xs">
                 Đang khởi tạo phiên giao dịch & chữ ký số HMAC-SHA512...
               </div>
-            ) : activeTab === 'VIETQR' ? (
+            ) : activeTab === "VIETQR" ? (
               /* ================================================================= */
               /* TAB VIETQR NAPAS 247 - PHƯƠNG ÁN DỰ PHÒNG THANH TOÁN (S3-09 / R2) */
               /* ================================================================= */
@@ -634,7 +736,7 @@ export default function PaymentSandboxModal({
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="text-[11px] font-bold uppercase text-emerald-700">
-                      Phương án dự phòng thanh toán (WBS 4.3.4 - S3-09)
+                      Phương án dự phòng thanh toans
                     </span>
                     <h4 className="text-sm font-extrabold text-gray-900">
                       Chuyển khoản nhanh 24/7 qua mã VietQR Napas
@@ -658,7 +760,8 @@ export default function PaymentSandboxModal({
                     ) : (
                       <OfflineQrSvg
                         value={
-                          vietQrData?.transferContent || `SPL ${bookingId} ${currentAmount}`
+                          vietQrData?.transferContent ||
+                          `SPL ${bookingId} ${currentAmount}`
                         }
                       />
                     )}
@@ -673,7 +776,8 @@ export default function PaymentSandboxModal({
                       <div className="flex justify-between items-center">
                         <span className="text-gray-500">Ngân hàng:</span>
                         <span className="font-bold text-gray-900">
-                          {vietQrData?.bankName || 'MBBank (Ngân hàng Quân Đội)'}
+                          {vietQrData?.bankName ||
+                            "MBBank (Ngân hàng Quân Đội)"}
                         </span>
                       </div>
 
@@ -681,16 +785,19 @@ export default function PaymentSandboxModal({
                         <span className="text-gray-500">Số tài khoản:</span>
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono font-bold text-gray-900">
-                            {vietQrData?.accountNo || '0901234567888'}
+                            {vietQrData?.accountNo || "0901234567888"}
                           </span>
                           <button
                             type="button"
                             onClick={() =>
-                              handleCopy(vietQrData?.accountNo || '0901234567888', 'acc')
+                              handleCopy(
+                                vietQrData?.accountNo || "0901234567888",
+                                "acc",
+                              )
                             }
                             className="px-2 py-0.5 rounded bg-gray-100 hover:bg-gray-200 text-[10px] font-bold text-gray-700 cursor-pointer"
                           >
-                            {copiedField === 'acc' ? 'Đã chép' : 'Copy'}
+                            {copiedField === "acc" ? "Đã chép" : "Copy"}
                           </button>
                         </div>
                       </div>
@@ -698,7 +805,8 @@ export default function PaymentSandboxModal({
                       <div className="flex justify-between items-center">
                         <span className="text-gray-500">Chủ tài khoản:</span>
                         <span className="font-bold text-gray-900">
-                          {vietQrData?.accountName || 'CONG TY THE THAO SPORTLINK'}
+                          {vietQrData?.accountName ||
+                            "CONG TY THE THAO SPORTLINK"}
                         </span>
                       </div>
 
@@ -719,13 +827,14 @@ export default function PaymentSandboxModal({
                             type="button"
                             onClick={() =>
                               handleCopy(
-                                vietQrData?.transferContent || `SPL ${bookingId}`,
-                                'content'
+                                vietQrData?.transferContent ||
+                                  `SPL ${bookingId}`,
+                                "content",
                               )
                             }
                             className="px-2 py-0.5 rounded bg-blue-100 hover:bg-blue-200 text-[10px] font-bold text-blue-700 cursor-pointer"
                           >
-                            {copiedField === 'content' ? 'Đã chép' : 'Copy'}
+                            {copiedField === "content" ? "Đã chép" : "Copy"}
                           </button>
                         </div>
                       </div>
@@ -751,8 +860,8 @@ export default function PaymentSandboxModal({
                       className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition disabled:opacity-50 cursor-pointer"
                     >
                       {processingWebhook
-                        ? 'Đang đối soát giao dịch VietQR...'
-                        : '✓ Tôi đã chuyển khoản (Xác nhận & Đối soát VietQR)'}
+                        ? "Đang đối soát giao dịch VietQR..."
+                        : "Tôi đã chuyển khoản (Xác nhận & Đối soát VietQR)"}
                     </button>
                   </div>
                 </div>
@@ -765,14 +874,17 @@ export default function PaymentSandboxModal({
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-200">
                   <div>
                     <span className="text-[11px] font-bold uppercase text-blue-700">
-                      Môi trường Tích hợp Cổng Sandbox ({session?.sandboxGateway.provider})
+                      Môi trường Tích hợp Cổng Sandbox (
+                      {session?.sandboxGateway.provider})
                     </span>
                     <h4 className="text-sm font-extrabold text-gray-900">
                       Giả lập Thanh toán & Đối soát Webhook IPN Server-side
                     </h4>
                   </div>
                   <div className="text-right">
-                    <span className="text-[11px] text-gray-500 block">Số tiền thanh toán</span>
+                    <span className="text-[11px] text-gray-500 block">
+                      Số tiền thanh toán
+                    </span>
                     <span className="text-base font-black text-blue-700">
                       {formatCurrency(currentAmount)}
                     </span>
@@ -782,17 +894,25 @@ export default function PaymentSandboxModal({
                 {session && (
                   <div className="bg-white rounded-xl p-3.5 border border-gray-200 text-xs space-y-1.5">
                     <div className="flex justify-between">
-                      <span className="text-gray-500">Mã đơn hàng (vnp_TxnRef / orderId):</span>
-                      <span className="font-mono font-bold text-gray-900">{session.orderCode}</span>
+                      <span className="text-gray-500">
+                        Mã đơn hàng (vnp_TxnRef / orderId):
+                      </span>
+                      <span className="font-mono font-bold text-gray-900">
+                        {session.orderCode}
+                      </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-500">Terminal / Partner Code:</span>
+                      <span className="text-gray-500">
+                        Terminal / Partner Code:
+                      </span>
                       <span className="font-mono font-semibold text-gray-700">
                         {session.sandboxGateway.terminalCode}
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-500">Webhook IPN Endpoint:</span>
+                      <span className="text-gray-500">
+                        Webhook IPN Endpoint:
+                      </span>
                       <span className="font-mono text-blue-600">
                         POST {session.sandboxGateway.webhookEndpoint}
                       </span>
@@ -800,7 +920,11 @@ export default function PaymentSandboxModal({
                     <div className="flex justify-between items-center">
                       <span className="text-gray-500">Chữ ký HMAC-SHA512:</span>
                       <span className="font-mono text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                        {session.sandboxGateway.webhookPayloads.success.signature.slice(0, 28)}...
+                        {session.sandboxGateway.webhookPayloads.success.signature.slice(
+                          0,
+                          28,
+                        )}
+                        ...
                       </span>
                     </div>
                   </div>
@@ -808,7 +932,8 @@ export default function PaymentSandboxModal({
 
                 <div className="space-y-2.5">
                   <p className="text-xs font-bold text-gray-700">
-                    Bảng điều khiển Giả lập Callback từ Cổng {activeTab} Sandbox:
+                    Bảng điều khiển Giả lập Callback từ Cổng {activeTab}{" "}
+                    Sandbox:
                   </p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -818,7 +943,9 @@ export default function PaymentSandboxModal({
                       onClick={handleSimulateSandboxSuccess}
                       className="py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
                     >
-                      <span>✓</span>
+                      <span>
+                        <AppIcon icon={Check} />
+                      </span>
                       <span>Giả lập Thanh toán Thành công (Mã 00)</span>
                     </button>
 
@@ -828,8 +955,13 @@ export default function PaymentSandboxModal({
                       onClick={handleSimulateSandboxFailure}
                       className="py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-sm transition disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
                     >
-                      <span>⚠️</span>
-                      <span>Giả lập Lỗi Cổng / Hủy (Mã 24 → VietQR)</span>
+                      <span>
+                        <AppIcon icon={AlertTriangle} />
+                      </span>
+                      <span>
+                        Giả lập Lỗi Cổng / Hủy (Mã 24{" "}
+                        <AppIcon icon={ArrowRight} /> VietQR)
+                      </span>
                     </button>
                   </div>
 
@@ -840,15 +972,16 @@ export default function PaymentSandboxModal({
                       onClick={handleSimulateForgedSignature}
                       className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 underline cursor-pointer"
                     >
-                      🛡️ Test bảo mật R07: Thử gửi Webhook giả mạo chữ ký HMAC-SHA512
+                      <AppIcon icon={ShieldCheck} /> Test bảo mật R07: Thử gửi
+                      Webhook giả mạo chữ ký HMAC-SHA512
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => setActiveTab('VIETQR')}
+                      onClick={() => setActiveTab("VIETQR")}
                       className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 cursor-pointer"
                     >
-                      Đổi sang VietQR dự phòng →
+                      Đổi sang VietQR dự phòng <AppIcon icon={ArrowRight} />
                     </button>
                   </div>
                 </div>
@@ -858,8 +991,8 @@ export default function PaymentSandboxModal({
             {/* Footer */}
             <div className="flex items-center justify-between pt-3 border-t border-gray-100 text-xs text-gray-500">
               <span>
-                Tổng tiền sân: <strong>{formatCurrency(totalPrice)}</strong> · Đã trả:{' '}
-                <strong>{formatCurrency(paidAmount)}</strong>
+                Tổng tiền sân: <strong>{formatCurrency(totalPrice)}</strong> ·
+                Đã trả: <strong>{formatCurrency(paidAmount)}</strong>
               </span>
               <button
                 type="button"
@@ -875,4 +1008,3 @@ export default function PaymentSandboxModal({
     </div>
   );
 }
-

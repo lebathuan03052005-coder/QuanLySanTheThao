@@ -1,4 +1,6 @@
 import { Link } from 'react-router';
+import AppIcon from './AppIcon';
+import { Clock, Mail, MapPin, Phone, ShieldCheck } from 'lucide-react';
 
 export default function PlayerFooter() {
   return (
@@ -28,13 +30,13 @@ export default function PlayerFooter() {
             {/* Thông tin liên hệ cụ thể */}
             <div className="space-y-2.5 pt-2 text-xs sm:text-sm">
               <div className="flex items-start gap-2.5 text-gray-300">
-                <span className="text-blue-400 mt-0.5 shrink-0">📍</span>
+                <span className="text-blue-400 mt-0.5 shrink-0"><AppIcon icon={MapPin} /></span>
                 <span>
                   <strong>Trụ sở chính:</strong> Khu Công Nghệ Cao (SHTP), Xa Lộ Hà Nội, P. Hiệp Phú, TP. Thủ Đức, TP. Hồ Chí Minh
                 </span>
               </div>
               <div className="flex items-center gap-2.5 text-gray-300">
-                <span className="text-emerald-400 shrink-0">📞</span>
+                <span className="text-emerald-400 shrink-0"><AppIcon icon={Phone} /></span>
                 <span>
                   <strong>Hotline hỗ trợ:</strong>{' '}
                   <a href="tel:19008888" className="text-white hover:text-blue-400 font-semibold underline">
@@ -48,7 +50,7 @@ export default function PlayerFooter() {
                 </span>
               </div>
               <div className="flex items-center gap-2.5 text-gray-300">
-                <span className="text-amber-400 shrink-0">✉️</span>
+                <span className="text-amber-400 shrink-0"><AppIcon icon={Mail} /></span>
                 <span>
                   <strong>Email:</strong>{' '}
                   <a href="mailto:support@sportlink.vn" className="text-white hover:text-blue-400">
@@ -57,7 +59,7 @@ export default function PlayerFooter() {
                 </span>
               </div>
               <div className="flex items-center gap-2.5 text-gray-300">
-                <span className="text-purple-400 shrink-0">⏰</span>
+                <span className="text-purple-400 shrink-0"><AppIcon icon={Clock} /></span>
                 <span>
                   <strong>Giờ làm việc:</strong> Thứ Hai – Chủ Nhật (06:00 – 23:00)
                 </span>
@@ -123,34 +125,34 @@ export default function PlayerFooter() {
             </h3>
             <ul className="space-y-2.5 text-xs sm:text-sm">
               <li>
-                <a href="#rules" className="text-gray-400 hover:text-white transition flex items-center gap-1.5">
+                <Link to="/rules" className="text-gray-400 hover:text-white transition flex items-center gap-1.5">
                   <span className="text-blue-500">›</span> Hướng dẫn đặt sân trực tuyến
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="#cancellation" className="text-gray-400 hover:text-white transition flex items-center gap-1.5">
+                <Link to="/cancellation" className="text-gray-400 hover:text-white transition flex items-center gap-1.5">
                   <span className="text-blue-500">›</span> Quy định hủy sân & hoàn cọc
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="#reputation" className="text-gray-400 hover:text-white transition flex items-center gap-1.5">
+                <Link to="/reputation" className="text-gray-400 hover:text-white transition flex items-center gap-1.5">
                   <span className="text-blue-500">›</span> Điểm uy tín người chơi
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="#privacy" className="text-gray-400 hover:text-white transition flex items-center gap-1.5">
+                <Link to="/privacy" className="text-gray-400 hover:text-white transition flex items-center gap-1.5">
                   <span className="text-blue-500">›</span> Chính sách bảo mật thông tin
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="#terms" className="text-gray-400 hover:text-white transition flex items-center gap-1.5">
+                <Link to="/terms" className="text-gray-400 hover:text-white transition flex items-center gap-1.5">
                   <span className="text-blue-500">›</span> Điều khoản & Điều kiện sử dụng
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="#faq" className="text-gray-400 hover:text-white transition flex items-center gap-1.5">
+                <Link to="/faq" className="text-gray-400 hover:text-white transition flex items-center gap-1.5">
                   <span className="text-blue-500">›</span> Câu hỏi thường gặp (FAQ)
-                </a>
+                </Link>
               </li>
             </ul>
           </div>
@@ -227,7 +229,7 @@ export default function PlayerFooter() {
 
             {/* Chứng nhận an toàn */}
             <div className="pt-1 flex items-center gap-2 text-[11px] text-emerald-400">
-              <span>🛡️</span>
+              <span><AppIcon icon={ShieldCheck} /></span>
               <span>Bảo mật dữ liệu chuẩn SSL 256-bit</span>
             </div>
           </div>
@@ -242,13 +244,13 @@ export default function PlayerFooter() {
           </p>
 
           <div className="flex items-center gap-4 text-gray-400">
-            <a href="#privacy" className="hover:text-white transition">
+            <Link to="/privacy" className="hover:text-white transition">
               Bảo mật
-            </a>
+            </Link>
             <span>•</span>
-            <a href="#terms" className="hover:text-white transition">
+            <Link to="/terms" className="hover:text-white transition">
               Điều khoản
-            </a>
+            </Link>
             <span>•</span>
             <a href="#sitemap" className="hover:text-white transition">
               Sơ đồ trang

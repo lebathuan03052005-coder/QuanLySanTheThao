@@ -4,6 +4,8 @@ import { useAuthStore } from '../stores/authStore';
 import { useBookingCartStore } from '../stores/bookingCartStore';
 import { useNotificationStore } from '../stores/notificationStore';
 import NotificationPanel from './NotificationPanel';
+import AppIcon from './AppIcon';
+import { ShoppingCart } from 'lucide-react';
 
 export default function PlayerNavbar() {
   const { user, logout } = useAuthStore();
@@ -182,11 +184,12 @@ export default function PlayerNavbar() {
             {/* Nút Giỏ đặt sân đa khung giờ (S3-06) */}
             <button
               type="button"
+              data-cart-target
               onClick={() => setCartOpen(true)}
               className="relative flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-xs font-bold transition cursor-pointer"
               title="Giỏ đặt sân đa khung giờ (Tự động tính giá)"
             >
-              <span>🛒</span>
+              <span><AppIcon icon={ShoppingCart} /></span>
               <span className="hidden sm:inline">Giỏ đặt sân</span>
               <span className="px-1.5 py-0.2 bg-blue-600 text-white rounded-full text-[10px] font-black">
                 {cartItems.length}

@@ -118,15 +118,15 @@ export default function NotificationPanel({
     >
       {/* Header */}
       <div
-        className={`px-4 pt-3 pb-2.5 border-b ${
+        className={`px-5 pt-4 pb-3.5 border-b ${
           isDark ? 'border-slate-700/60' : 'border-gray-100'
         }`}
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-sm">Thông báo</span>
+            <span className="font-bold text-base">Thông báo</span>
             {unreadCount > 0 && (
-              <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-red-500 text-white">
+              <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-red-500 text-white">
                 {unreadCount > 99 ? '99+' : unreadCount}
               </span>
             )}
@@ -135,7 +135,7 @@ export default function NotificationPanel({
             <button
               type="button"
               onClick={() => markAllAsRead()}
-              className={`text-xs font-medium hover:underline cursor-pointer ${
+              className={`text-sm font-semibold hover:underline cursor-pointer ${
                 isDark ? 'text-blue-400' : 'text-blue-600'
               }`}
             >
@@ -145,11 +145,11 @@ export default function NotificationPanel({
         </div>
 
         {/* Filter Tabs */}
-        <div className="flex items-center gap-1.5 mt-2">
+        <div className="flex items-center gap-2 mt-3">
           <button
             type="button"
             onClick={() => setFilterMode('all')}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               filterMode === 'all'
                 ? isDark
                   ? 'bg-blue-600 text-white'
@@ -164,7 +164,7 @@ export default function NotificationPanel({
           <button
             type="button"
             onClick={() => setFilterMode('unread')}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               filterMode === 'unread'
                 ? isDark
                   ? 'bg-blue-600 text-white'
@@ -181,7 +181,7 @@ export default function NotificationPanel({
 
       {/* Body List */}
       <div
-        className={`max-h-80 overflow-y-auto divide-y ${
+        className={`max-h-[min(65vh,32rem)] overflow-y-auto divide-y ${
           isDark ? 'divide-slate-700/50' : 'divide-gray-50'
         }`}
       >
@@ -206,7 +206,7 @@ export default function NotificationPanel({
                 key={item.notification_id}
                 onClick={() => handleItemClick(item)}
                 title={targetUrl ? 'Bấm để mở nơi phát sinh thông báo' : undefined}
-                className={`group relative p-3 flex items-start gap-3 transition-colors cursor-pointer ${
+                className={`group relative p-4 flex items-start gap-3.5 transition-colors cursor-pointer ${
                   !item.is_read
                     ? isDark
                       ? 'bg-blue-500/10 hover:bg-blue-500/15'
@@ -217,7 +217,7 @@ export default function NotificationPanel({
                 }`}
               >
                 <div
-                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${style.bg}`}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${style.bg}`}
                 >
                   {style.icon}
                 </div>
@@ -228,7 +228,7 @@ export default function NotificationPanel({
                       <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
                     )}
                     <p
-                      className={`text-xs leading-snug truncate ${
+                      className={`text-sm leading-snug ${
                         !item.is_read ? 'font-bold' : 'font-semibold'
                       } ${isDark ? 'text-slate-100' : 'text-gray-800'}`}
                     >
@@ -236,14 +236,14 @@ export default function NotificationPanel({
                     </p>
                   </div>
                   <p
-                    className={`text-[11px] mt-0.5 line-clamp-2 ${
+                    className={`text-xs leading-relaxed mt-1 line-clamp-3 ${
                       isDark ? 'text-slate-300' : 'text-gray-600'
                     }`}
                   >
                     {item.content}
                   </p>
                   <span
-                    className={`text-[10px] mt-1 block ${
+                    className={`text-[11px] mt-1.5 block ${
                       isDark ? 'text-slate-400' : 'text-gray-400'
                     }`}
                   >

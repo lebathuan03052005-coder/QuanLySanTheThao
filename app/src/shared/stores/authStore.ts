@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { useBookingCartStore } from './bookingCartStore';
 
 export type UserRole = 'player' | 'owner' | 'staff';
 
@@ -11,6 +12,10 @@ export interface User {
   role: UserRole;
   avatarUrl?: string | null;
   reputationScore?: number;
+  gender?: 'MALE' | 'FEMALE' | 'OTHER' | string | null;
+  dateOfBirth?: string | null;
+  address?: string | null;
+  favoriteSports?: number[];
 }
 
 interface AuthState {
@@ -47,8 +52,11 @@ export const useAuthStore = create<AuthState>()(
           user: state.user ? { ...state.user, ...partial } : null,
         })),
 
-      logout: () =>
-        set({ user: null, token: null, isAuthenticated: false }),
+      logout: () => {
+        set({ user: null, token: null, isAuthenticated: false });
+        // Giỏ đặt sân gắn với tài khoản: đăng xuất thì xoá giỏ để khách không thấy giỏ của người trước
+        useBookingCartStore.getState().clearCart();
+      },
     }),
     {
       name: 'sportlink-auth',

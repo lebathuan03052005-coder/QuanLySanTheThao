@@ -3,6 +3,8 @@ import {
   fetchRevenueDashboardApi,
   type RevenueDashboardResponse,
 } from './analytics.api';
+import AppIcon from '../../shared/components/AppIcon';
+import { AlertTriangle, ArrowRight, Banknote, Check, Download, Medal, RefreshCw, ShieldCheck, TrendingUp, Undo2, X } from 'lucide-react';
 
 function formatVnd(amount: number): string {
   return `${Math.round(amount || 0).toLocaleString('vi-VN')}đ`;
@@ -135,7 +137,7 @@ export default function RevenueDashboardPage() {
             </span>
             {data && (
               <span className="text-xs text-slate-400">
-                Kỳ báo cáo: {formatDateVi(data.startDate)} →{' '}
+                Kỳ báo cáo: {formatDateVi(data.startDate)} <AppIcon icon={ArrowRight} />{' '}
                 {formatDateVi(data.endDate)}
               </span>
             )}
@@ -155,7 +157,7 @@ export default function RevenueDashboardPage() {
             disabled={!data}
             className="px-4 py-2.5 rounded-2xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
-            <span>📥</span>
+            <span><AppIcon icon={Download} /></span>
             <span>Xuất báo cáo CSV</span>
           </button>
           <button
@@ -163,7 +165,7 @@ export default function RevenueDashboardPage() {
             onClick={loadRevenue}
             className="px-4 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm cursor-pointer"
           >
-            ↻ Cập nhật số liệu
+            <AppIcon icon={RefreshCw} /> Cập nhật số liệu
           </button>
         </div>
       </div>
@@ -224,7 +226,7 @@ export default function RevenueDashboardPage() {
                 className="text-rose-500 font-bold ml-1 cursor-pointer"
                 title="Xóa lọc ngày"
               >
-                ✕
+                <AppIcon icon={X} />
               </button>
             )}
           </div>
@@ -236,7 +238,7 @@ export default function RevenueDashboardPage() {
             onChange={(e) => setSelectedCourtId(e.target.value)}
             className="bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-blue-500"
           >
-            <option value="ALL">🏟️ Tất cả sân thuộc cơ sở</option>
+            <option value="ALL">Tất cả sân thuộc cơ sở</option>
             {data?.courts.map((c) => (
               <option key={c.courtId} value={String(c.courtId)}>
                 {c.courtName} ({c.sportName})
@@ -248,7 +250,7 @@ export default function RevenueDashboardPage() {
 
       {errorMsg && (
         <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-2xl text-xs md:text-sm">
-          ⚠️ {errorMsg}
+          <AppIcon icon={AlertTriangle} /> {errorMsg}
         </div>
       )}
 
@@ -276,7 +278,7 @@ export default function RevenueDashboardPage() {
                         : 'bg-rose-50 text-rose-700'
                     }`}
                   >
-                    {(data.summary.growthPercent || 0) >= 0 ? '▲ +' : '▼ '}
+                    {(data.summary.growthPercent || 0) >= 0 ? '+' : ''}
                     {data.summary.growthPercent ?? 0}%
                   </span>
                   <span className="text-[11px] text-slate-400">
@@ -285,7 +287,7 @@ export default function RevenueDashboardPage() {
                 </div>
               </div>
               <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg font-bold">
-                💰
+                <AppIcon icon={Banknote} />
               </div>
             </div>
 
@@ -298,11 +300,11 @@ export default function RevenueDashboardPage() {
                   {formatVnd(data.summary.averageOrderValue)}
                 </p>
                 <p className="text-[11px] text-slate-400 mt-1">
-                  ✓ {data.summary.completedBookings + data.summary.confirmedBookings} đơn thành công ({data.summary.totalBookings} tổng đơn)
+                  <AppIcon icon={Check} /> {data.summary.completedBookings + data.summary.confirmedBookings} đơn thành công ({data.summary.totalBookings} tổng đơn)
                 </p>
               </div>
               <div className="w-11 h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg font-bold">
-                📈
+                <AppIcon icon={TrendingUp} />
               </div>
             </div>
 
@@ -319,7 +321,7 @@ export default function RevenueDashboardPage() {
                 </p>
               </div>
               <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg font-bold">
-                🛡️
+                <AppIcon icon={ShieldCheck} />
               </div>
             </div>
 
@@ -337,7 +339,7 @@ export default function RevenueDashboardPage() {
                 </p>
               </div>
               <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center text-lg font-bold">
-                ↩️
+                <AppIcon icon={Undo2} />
               </div>
             </div>
           </div>
@@ -452,7 +454,7 @@ export default function RevenueDashboardPage() {
               {/* Cơ cấu doanh thu theo Môn thể thao */}
               <div className="pt-4 border-t border-slate-100">
                 <h3 className="text-sm font-bold text-slate-800 mb-2">
-                  🏅 Doanh Thu Theo Môn Thể Thao
+                  <AppIcon icon={Medal} /> Doanh Thu Theo Môn Thể Thao
                 </h3>
                 <div className="space-y-2">
                   {data.revenueBySport.map((sp) => (

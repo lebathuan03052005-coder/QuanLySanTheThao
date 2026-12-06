@@ -5,7 +5,8 @@ import { uploadAvatarApi } from "../../features/auth/auth.api";
 import ImageCropModal from "./ImageCropModal";
 import ImageViewerModal from "./ImageViewerModal";
 import { useNotificationStore } from "../stores/notificationStore";
-import NotificationPanel from "./NotificationPanel";
+import AppIcon from './AppIcon';
+import { Check } from 'lucide-react';
 
 interface NavItem {
   to: string;
@@ -15,12 +16,11 @@ interface NavItem {
 
 export default function OwnerSidebar() {
   const { user, logout, updateUserAvatar } = useAuthStore();
-  const { unreadCount, loadNotifications } = useNotificationStore();
+  const { unreadCount } = useNotificationStore();
   const navigate = useNavigate();
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const [showNotifMenu, setShowNotifMenu] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccess, setUploadSuccess] = useState(false);
@@ -31,7 +31,6 @@ export default function OwnerSidebar() {
   const [isCropModalOpen, setIsCropModalOpen] = useState(false);
 
   const userMenuRef = useRef<HTMLDivElement>(null);
-  const notifMenuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Đóng menu người dùng & thông báo khi click ra ngoài
@@ -42,12 +41,6 @@ export default function OwnerSidebar() {
         !userMenuRef.current.contains(event.target as Node)
       ) {
         setShowUserMenu(false);
-      }
-      if (
-        notifMenuRef.current &&
-        !notifMenuRef.current.contains(event.target as Node)
-      ) {
-        setShowNotifMenu(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -134,6 +127,7 @@ export default function OwnerSidebar() {
   }
 
   const isStaff = (user?.role || "").toLowerCase() === "staff";
+  const notificationsPath = isStaff ? "/staff/notifications" : "/owner/notifications";
 
   // Danh sách các mục menu chính (Khớp 100% với phân quyền Owner / Staff)
   const mainNavItems: NavItem[] = isStaff
@@ -230,7 +224,14 @@ export default function OwnerSidebar() {
               stroke="currentColor"
               viewBox="0 0 24 24"
             >
-              <rect x="3" y="5" width="18" height="14" rx="3" strokeWidth={1.8} />
+              <rect
+                x="3"
+                y="5"
+                width="18"
+                height="14"
+                rx="3"
+                strokeWidth={1.8}
+              />
               <path strokeWidth={1.8} d="M3 10h18M7 15h2m4 0h4" />
             </svg>
           ),
@@ -245,7 +246,14 @@ export default function OwnerSidebar() {
               stroke="currentColor"
               viewBox="0 0 24 24"
             >
-              <rect x="3" y="4" width="18" height="16" rx="2" strokeWidth={1.8} />
+              <rect
+                x="3"
+                y="4"
+                width="18"
+                height="16"
+                rx="2"
+                strokeWidth={1.8}
+              />
               <path strokeWidth={1.8} d="M3 12h18M12 4v16M8 8h8v8H8z" />
             </svg>
           ),
@@ -310,42 +318,6 @@ export default function OwnerSidebar() {
                 strokeLinecap="round"
                 d="M19 14c2 .8 3 2.2 3 4"
               />
-            </svg>
-          ),
-        },
-        {
-          to: "/owner/tournaments",
-          label: "Giải đấu",
-          icon: () => (
-            <svg
-              className="w-5 h-5 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeWidth={1.8}
-                d="M8 21h8m-4-4v4M5 4h14v5a7 7 0 0 1-14 0V4z"
-              />
-              <path
-                strokeWidth={1.8}
-                d="M5 6H3a2 2 0 0 0-2 2v1a4 4 0 0 0 4 4h0M19 6h2a2 2 0 0 1 2 2v1a4 4 0 0 1-4 4h0"
-              />
-            </svg>
-          ),
-        },
-        {
-          to: "/owner/coaches",
-          label: "Huấn luyện viên",
-          icon: () => (
-            <svg
-              className="w-5 h-5 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <circle cx="12" cy="12" r="9" strokeWidth={1.8} />
-              <path strokeWidth={1.8} strokeLinecap="round" d="M12 7v5l3 2" />
             </svg>
           ),
         },
@@ -562,65 +534,47 @@ export default function OwnerSidebar() {
 
         {/* 3. Menu phụ (Thông báo, Cài đặt & Hỗ trợ) */}
         <div className="flex flex-col gap-1 pt-4 border-t border-slate-800/80">
-          {/* Nút Thông báo cho Owner / Staff */}
-          <div className="relative" ref={notifMenuRef}>
-            <button
-              type="button"
-              title={isCollapsed ? "Thông báo" : undefined}
-              onClick={() => {
-                const nextOpen = !showNotifMenu;
-                setShowNotifMenu(nextOpen);
-                setShowUserMenu(false);
-                if (nextOpen) {
-                  loadNotifications();
-                }
-              }}
-              className={`
-                w-full group relative flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl text-sm font-medium transition-all duration-200 cursor-pointer
-                ${
-                  showNotifMenu
-                    ? "bg-[#2c2e40] text-white shadow-md"
-                    : "text-slate-400 hover:text-slate-200 hover:bg-[#282a3c]/60"
-                }
-                ${isCollapsed ? "justify-center px-0" : "justify-between"}
-              `}
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="relative">
-                  <svg
-                    className="w-5 h-5 shrink-0"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeWidth={1.8}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-                    />
-                  </svg>
-                  {isCollapsed && unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 border border-[#202230]" />
-                  )}
-                </div>
-                {!isCollapsed && <span className="truncate">Thông báo</span>}
+          {/* Mục Thông báo cho Owner / Staff: mở trang thông báo riêng */}
+          <NavLink
+            to={notificationsPath}
+            title={isCollapsed ? "Thông báo" : undefined}
+            className={({ isActive }) => `
+              w-full group relative flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl text-sm font-medium transition-all duration-200
+              ${
+                isActive
+                  ? "bg-[#2c2e40] text-white shadow-md font-semibold"
+                  : "text-slate-400 hover:text-slate-200 hover:bg-[#282a3c]/60"
+              }
+              ${isCollapsed ? "justify-center px-0" : "justify-between"}
+            `}
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="relative">
+                <svg
+                  className="w-5 h-5 shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
+                  />
+                </svg>
+                {isCollapsed && unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 border border-[#202230]" />
+                )}
               </div>
-              {!isCollapsed && unreadCount > 0 && (
-                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-red-500 text-white">
-                  {unreadCount > 99 ? "99+" : unreadCount}
-                </span>
-              )}
-            </button>
-
-            {showNotifMenu && (
-              <NotificationPanel
-                variant="dark"
-                onClose={() => setShowNotifMenu(false)}
-                className="absolute bottom-0 left-full ml-3 w-80 sm:w-96 z-50"
-              />
+              {!isCollapsed && <span className="truncate">Thông báo</span>}
+            </div>
+            {!isCollapsed && unreadCount > 0 && (
+              <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-red-500 text-white">
+                {unreadCount > 99 ? "99+" : unreadCount}
+              </span>
             )}
-          </div>
+          </NavLink>
 
           <nav className="flex flex-col gap-1.5">
             {bottomNavItems.map((item) => (
@@ -737,7 +691,7 @@ export default function OwnerSidebar() {
                       <span>{isStaff ? "Nhân viên trực sân" : "Manager"}</span>
                       {uploadSuccess && (
                         <span className="text-[10px] text-emerald-400 font-medium">
-                          ✓ Đã đổi ảnh
+                          <AppIcon icon={Check} /> Đã đổi ảnh
                         </span>
                       )}
                     </div>

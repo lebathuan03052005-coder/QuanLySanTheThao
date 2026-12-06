@@ -11,6 +11,8 @@ import { formatCurrency, formatDate } from '../../shared/utils/format';
 import { useAuthStore } from '../../shared/stores/authStore';
 import Button from '../../shared/components/Button';
 import Modal from '../../shared/components/Modal';
+import AppIcon from '../../shared/components/AppIcon';
+import { MapPin } from 'lucide-react';
 
 /**
  * Trang danh sách Cáp kèo — hiển thị các trận đấu đang tìm người chơi
@@ -178,7 +180,7 @@ export default function MatchListPage() {
                   {formatDate(match.matchDate)}
                 </p>
                 {match.courtName && (
-                  <p className="text-xs text-gray-600 mt-0.5 truncate">📍 {match.courtName}</p>
+                  <p className="text-xs text-gray-600 mt-0.5 truncate"><AppIcon icon={MapPin} /> {match.courtName}</p>
                 )}
                 <p className="text-sm text-gray-500 mt-1">
                   Còn {match.slots} chỗ trống

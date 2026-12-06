@@ -5,6 +5,8 @@ import {
   resetPasswordApi,
   type ForgotPasswordResponse,
 } from './auth.api';
+import AppIcon from '../../shared/components/AppIcon';
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, KeyRound, MailOpen } from 'lucide-react';
 
 export default function ForgotPasswordPage() {
   const navigate = useNavigate();
@@ -114,7 +116,7 @@ export default function ForgotPasswordPage() {
 
         <div className="my-8 lg:my-auto max-w-xl">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-300 text-xs font-bold mb-4">
-            <span>🔐</span>
+            <span><AppIcon icon={KeyRound} /></span>
             <span>WBS 4.1 • Trung tâm Bảo mật Tài khoản</span>
           </span>
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-white leading-[1.2] tracking-tight drop-shadow-lg">
@@ -152,7 +154,7 @@ export default function ForgotPasswordPage() {
                       : 'bg-slate-100 text-slate-400'
                   }`}
                 >
-                  {step > s.num ? '✓' : s.num}
+                  {step > s.num ? '' : s.num}
                 </div>
                 <span
                   className={`text-xs font-bold ${
@@ -184,7 +186,7 @@ export default function ForgotPasswordPage() {
 
           {errorMessage && (
             <div className="mb-4 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm flex items-start gap-2">
-              <span>⚠️</span>
+              <span><AppIcon icon={AlertTriangle} /></span>
               <span className="flex-1 font-medium">{errorMessage}</span>
             </div>
           )}
@@ -210,7 +212,7 @@ export default function ForgotPasswordPage() {
                 disabled={loading}
                 className="w-full py-3.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl shadow-lg shadow-blue-600/30 transition-all text-sm cursor-pointer disabled:opacity-60"
               >
-                {loading ? 'Đang kiểm tra & gửi mã OTP...' : 'Nhận mã xác thực OTP →'}
+                {loading ? 'Đang kiểm tra & gửi mã OTP...' : 'Nhận mã xác thực OTP '}
               </button>
             </form>
           )}
@@ -221,7 +223,7 @@ export default function ForgotPasswordPage() {
               {otpInfo?.sandboxOtp && (
                 <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-900">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold">📬 Mã OTP Sandbox (Hiệu lực 10 phút):</span>
+                    <span className="font-bold"><AppIcon icon={MailOpen} /> Mã OTP Sandbox (Hiệu lực 10 phút):</span>
                     <button
                       type="button"
                       onClick={() => setOtp(otpInfo.sandboxOtp)}
@@ -285,7 +287,7 @@ export default function ForgotPasswordPage() {
                   onClick={() => setStep(1)}
                   className="text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
                 >
-                  ← Đổi tài khoản khác
+                  <AppIcon icon={ArrowLeft} /> Đổi tài khoản khác
                 </button>
                 <button
                   type="button"
@@ -309,7 +311,7 @@ export default function ForgotPasswordPage() {
           {step === 3 && (
             <div className="text-center space-y-5 py-3">
               <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto text-3xl font-bold">
-                ✓
+                <AppIcon icon={Check} />
               </div>
               <p className="text-sm text-slate-600 font-medium leading-relaxed">
                 {successMessage || 'Mật khẩu tài khoản của bạn đã được cập nhật thành công!'}
@@ -319,7 +321,7 @@ export default function ForgotPasswordPage() {
                 onClick={() => navigate('/login')}
                 className="w-full py-3.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl shadow-lg shadow-blue-600/30 transition-all text-sm cursor-pointer"
               >
-                Đi tới trang Đăng nhập ngay →
+                Đi tới trang Đăng nhập ngay <AppIcon icon={ArrowRight} />
               </button>
             </div>
           )}

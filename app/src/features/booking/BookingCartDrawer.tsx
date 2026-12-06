@@ -9,11 +9,19 @@ import {
 } from './booking.api';
 import { formatCurrency } from '../../shared/utils/format';
 import PaymentSandboxModal from './PaymentSandboxModal';
+import AppIcon from '../../shared/components/AppIcon';
+import { AlertTriangle, Building2, CalendarDays, Check, Clock, ShoppingCart, Trash2, X } from 'lucide-react';
+
+function minutesBetween(start: string, end: string) {
+  const [sh, sm] = (start || '00:00').split(':').map(Number);
+  const [eh, em] = (end || '00:00').split(':').map(Number);
+  return (eh || 0) * 60 + (em || 0) - ((sh || 0) * 60 + (sm || 0));
+}
 
 export default function BookingCartDrawer() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
-  const { items, isOpen, setOpen, removeItem, clearCart } = useBookingCartStore();
+  const { items, isOpen, setOpen, removeItem, removeItems, clearCart } = useBookingCartStore();
 
   const [cartQuote, setCartQuote] = useState<BookingCartQuoteResponse | null>(null);
   const [loadingQuote, setLoadingQuote] = useState(false);
@@ -21,6 +29,35 @@ export default function BookingCartDrawer() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Chọn ca để thanh toán: mặc định chưa chọn ca nào, người dùng tự tick ca muốn trả tiền
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const selectedItems = items.filter((it) => selectedIds.includes(it.cartItemId));
+  const allSelected = items.length > 0 && selectedIds.length === items.length;
+  const selectedQuoteItems = (cartQuote?.items || []).filter((q) =>
+    selectedIds.includes(q.cartItemId)
+  );
+  const selectedTotal = selectedQuoteItems.length
+    ? selectedQuoteItems.reduce((sum, q) => sum + Number(q.totalPrice || 0), 0)
+    : selectedItems.reduce((sum, it) => sum + it.estimatedPrice, 0);
+  const selectedHours = selectedQuoteItems.length
+    ? Number(selectedQuoteItems.reduce((sum, q) => sum + Number(q.durationHours || 0), 0).toFixed(2))
+    : Number(
+        (
+          selectedItems.reduce((sum, it) => sum + minutesBetween(it.startTime, it.endTime), 0) / 60
+        ).toFixed(2)
+      );
+  const selectedHasConflict = selectedQuoteItems.some((q) => !q.isAvailable);
+
+  function toggleSelect(cartItemId: string) {
+    setSelectedIds((prev) =>
+      prev.includes(cartItemId) ? prev.filter((id) => id !== cartItemId) : [...prev, cartItemId]
+    );
+  }
+
+  function toggleSelectAll() {
+    setSelectedIds(allSelected ? [] : items.map((it) => it.cartItemId));
+  }
 
   const [activePaymentBooking, setActivePaymentBooking] = useState<{
     bookingId: number;
@@ -69,13 +106,21 @@ export default function BookingCartDrawer() {
     };
   }, [isOpen, items]);
 
+  // Ca bị xoá khỏi giỏ thì bỏ luôn trạng thái chọn
+  useEffect(() => {
+    setSelectedIds((prev) => prev.filter((id) => items.some((it) => it.cartItemId === id)));
+  }, [items]);
+
   async function handleCheckoutCart() {
     if (!user) {
       setOpen(false);
       navigate('/login');
       return;
     }
-    if (items.length === 0) return;
+    if (selectedItems.length === 0) {
+      setErrorMsg('Vui lòng chọn ít nhất một ca muốn thanh toán.');
+      return;
+    }
 
     setSubmitting(true);
     setErrorMsg(null);
@@ -83,7 +128,7 @@ export default function BookingCartDrawer() {
 
     try {
       const res = await checkoutBookingCartApi({
-        items: items.map((it) => ({
+        items: selectedItems.map((it) => ({
           courtId: it.courtId,
           bookingDate: it.bookingDate,
           startTime: it.startTime,
@@ -97,8 +142,11 @@ export default function BookingCartDrawer() {
 
       const createdList = res.data?.bookings || [];
       const firstBk = createdList[0];
+      const remainingCount = items.length - selectedItems.length;
 
-      clearCart();
+      // Chỉ xoá những ca vừa thanh toán, các ca còn lại vẫn giữ trong giỏ
+      removeItems(selectedItems.map((it) => it.cartItemId));
+      setSelectedIds([]);
 
       if (firstBk && paymentChoice !== 'LATER') {
         setOpen(false);
@@ -116,12 +164,14 @@ export default function BookingCartDrawer() {
         });
       } else {
         setSuccessMsg(
-          res.message || `Đã đặt giữ chỗ thành công ${createdList.length} khung giờ!`
+          remainingCount > 0
+            ? `Đã đặt ${createdList.length} ca. ${remainingCount} ca còn lại vẫn được giữ trong giỏ.`
+            : res.message || `Đã đặt giữ chỗ thành công ${createdList.length} khung giờ!`
         );
         setTimeout(() => {
           setSuccessMsg(null);
           setOpen(false);
-          navigate('/bookings');
+          if (remainingCount === 0) navigate('/bookings');
         }, 1600);
       }
     } catch (err: unknown) {
@@ -144,7 +194,7 @@ export default function BookingCartDrawer() {
             <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-blue-600 flex items-center justify-center text-lg shadow-md">
-                  🛒
+                  <AppIcon icon={ShoppingCart} />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
@@ -166,7 +216,7 @@ export default function BookingCartDrawer() {
                 onClick={() => setOpen(false)}
                 className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white font-bold cursor-pointer"
               >
-                ✕
+                <AppIcon icon={X} />
               </button>
             </div>
 
@@ -174,7 +224,7 @@ export default function BookingCartDrawer() {
             <div className="flex-1 overflow-y-auto p-5 space-y-3.5 bg-slate-50">
               {items.length === 0 ? (
                 <div className="text-center py-16 bg-white rounded-3xl border border-slate-200 p-8">
-                  <div className="text-4xl mb-3">🛒</div>
+                  <div className="text-4xl mb-3"><AppIcon icon={ShoppingCart} /></div>
                   <h4 className="text-base font-black text-slate-800">
                     Giỏ đặt sân của bạn đang trống
                   </h4>
@@ -196,15 +246,28 @@ export default function BookingCartDrawer() {
                 <>
                   <div className="flex items-center justify-between text-xs text-slate-500 px-1">
                     <span>
-                      Đã chọn <strong className="text-slate-800">{items.length} khung giờ</strong>
+                      Đã chọn{' '}
+                      <strong className="text-slate-800">
+                        {selectedIds.length}/{items.length}
+                      </strong>{' '}
+                      khung giờ
                     </span>
-                    <button
-                      type="button"
-                      onClick={clearCart}
-                      className="text-rose-600 hover:underline font-bold cursor-pointer"
-                    >
-                      🗑️ Xóa toàn bộ giỏ
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={toggleSelectAll}
+                        className="text-blue-600 hover:underline font-bold cursor-pointer"
+                      >
+                        {allSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={clearCart}
+                        className="text-rose-600 hover:underline font-bold cursor-pointer"
+                      >
+                        <AppIcon icon={Trash2} /> Xóa toàn bộ giỏ
+                      </button>
+                    </div>
                   </div>
 
                   {items.map((item, idx) => {
@@ -218,6 +281,7 @@ export default function BookingCartDrawer() {
                     );
                     const finalPrice = quoted?.totalPrice ?? item.estimatedPrice;
                     const isAvail = quoted ? quoted.isAvailable : true;
+                    const isSelected = selectedIds.includes(item.cartItemId);
 
                     return (
                       <div
@@ -225,12 +289,27 @@ export default function BookingCartDrawer() {
                         className={`p-4 rounded-2xl bg-white border transition shadow-2xs ${
                           !isAvail
                             ? 'border-red-300 bg-red-50/40'
-                            : 'border-slate-200 hover:border-blue-300'
+                            : isSelected
+                              ? 'border-blue-400 ring-1 ring-blue-100'
+                              : 'border-slate-200 hover:border-blue-300'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <div className="flex items-center gap-1.5 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => toggleSelect(item.cartItemId)}
+                                aria-pressed={isSelected}
+                                title={isSelected ? 'Bỏ chọn ca này' : 'Chọn ca này để thanh toán'}
+                                className={`w-5 h-5 shrink-0 rounded-md border flex items-center justify-center transition cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-blue-600 border-blue-600 text-white'
+                                    : 'bg-white border-slate-300 text-transparent hover:border-blue-400'
+                                }`}
+                              >
+                                <AppIcon icon={Check} />
+                              </button>
                               <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold">
                                 Ca #{idx + 1} • {item.sportName}
                               </span>
@@ -258,7 +337,7 @@ export default function BookingCartDrawer() {
                                     : 'bg-red-100 text-red-700'
                                 }`}
                               >
-                                {isAvail ? '✓ Sẵn sàng' : '⚠️ Trùng lịch / Bảo trì'}
+                                {isAvail ? 'Sẵn sàng' : 'Trùng lịch / Bảo trì'}
                               </span>
                             </div>
 
@@ -266,10 +345,10 @@ export default function BookingCartDrawer() {
                               {item.courtName}
                             </h4>
                             <p className="text-xs text-slate-500 mt-0.5">
-                              🏢 {item.facilityName}
+                              <AppIcon icon={Building2} /> {item.facilityName}
                             </p>
                             <p className="text-xs font-bold text-blue-700 mt-1">
-                              📅 {item.bookingDate} • ⏰ {item.startTime} – {item.endTime}
+                              <AppIcon icon={CalendarDays} /> {item.bookingDate} • <AppIcon icon={Clock} /> {item.startTime} – {item.endTime}
                               {quoted ? ` (${quoted.durationHours} giờ)` : ''}
                             </p>
                           </div>
@@ -280,7 +359,7 @@ export default function BookingCartDrawer() {
                             className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
                             title="Xóa khỏi giỏ"
                           >
-                            ✕
+                            <AppIcon icon={X} />
                           </button>
                         </div>
 
@@ -310,7 +389,7 @@ export default function BookingCartDrawer() {
 
                         {!isAvail && quoted?.conflictReason && (
                           <p className="mt-2 text-[11px] font-bold text-red-600 bg-red-50 p-2 rounded-lg border border-red-200">
-                            ⚠️ {quoted.conflictReason}
+                            <AppIcon icon={AlertTriangle} /> {quoted.conflictReason}
                           </p>
                         )}
 
@@ -328,13 +407,13 @@ export default function BookingCartDrawer() {
 
               {errorMsg && (
                 <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
-                  ⚠️ {errorMsg}
+                  <AppIcon icon={AlertTriangle} /> {errorMsg}
                 </div>
               )}
 
               {successMsg && (
                 <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
-                  ✅ {successMsg}
+                  <AppIcon icon={Check} /> {successMsg}
                 </div>
               )}
             </div>
@@ -344,35 +423,30 @@ export default function BookingCartDrawer() {
               <div className="p-5 border-t border-slate-200 bg-white space-y-3.5">
                 <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-1.5 text-xs">
                   <div className="flex justify-between text-slate-600">
-                    <span>Tổng số ca đặt sân:</span>
+                    <span>Ca sẽ thanh toán:</span>
                     <strong className="text-slate-900">
-                      {cartQuote?.totalItems ?? items.length} ca ({cartQuote?.totalDurationHours ?? 0} giờ)
+                      {selectedIds.length}/{items.length} ca ({selectedHours} giờ)
                     </strong>
                   </div>
                   <div className="flex justify-between text-slate-600">
                     <span>Tiền cọc giữ sân đề xuất (30%):</span>
                     <strong className="text-slate-800">
-                      {formatCurrency(
-                        cartQuote?.totalDepositSuggested ??
-                          Math.round(
-                            items.reduce((s, i) => s + i.estimatedPrice, 0) * 0.3
-                          )
-                      )}
+                      {formatCurrency(Math.round(selectedTotal * 0.3))}
                     </strong>
                   </div>
                   <div className="flex justify-between items-center pt-1.5 border-t border-blue-200">
                     <span className="font-bold text-blue-950 text-sm">
-                      Tổng tiền giỏ đặt sân:
+                      Tổng tiền các ca đã chọn:
                     </span>
                     <strong className="text-lg font-black text-blue-700">
-                      {loadingQuote
-                        ? 'Đang tính...'
-                        : formatCurrency(
-                            cartQuote?.totalCartPrice ??
-                              items.reduce((s, i) => s + i.estimatedPrice, 0)
-                          )}
+                      {loadingQuote ? 'Đang tính...' : formatCurrency(selectedTotal)}
                     </strong>
                   </div>
+                  {selectedIds.length === 0 && (
+                    <p className="text-[11px] font-semibold text-amber-700 pt-1 border-t border-blue-200">
+                      Chọn ca muốn thanh toán ở danh sách bên trên (hoặc bấm "Chọn tất cả").
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -382,10 +456,10 @@ export default function BookingCartDrawer() {
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     {(
                       [
-                        { id: 'VNPAY', label: '🏦 VNPay Sandbox' },
-                        { id: 'MOMO', label: '👛 MoMo Sandbox' },
-                        { id: 'VIETQR', label: '📲 VietQR Dự phòng' },
-                        { id: 'LATER', label: '⏳ Đặt giữ chỗ trước' },
+                        { id: 'VNPAY', label: 'VNPay Sandbox' },
+                        { id: 'MOMO', label: 'MoMo Sandbox' },
+                        { id: 'VIETQR', label: 'VietQR Dự phòng' },
+                        { id: 'LATER', label: 'Đặt giữ chỗ trước' },
                       ] as const
                     ).map((m) => (
                       <button
@@ -409,18 +483,21 @@ export default function BookingCartDrawer() {
                   disabled={
                     submitting ||
                     loadingQuote ||
-                    (cartQuote !== null && !cartQuote.allAvailable)
+                    selectedIds.length === 0 ||
+                    selectedHasConflict
                   }
                   onClick={handleCheckoutCart}
                   className="w-full py-3.5 px-5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs sm:text-sm shadow-lg shadow-blue-600/30 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   {submitting
                     ? 'Đang khóa Transaction & tạo đơn...'
-                    : cartQuote && !cartQuote.allAvailable
-                    ? '⚠️ Vui lòng xóa ca bị trùng / bảo trì trong giỏ'
+                    : selectedIds.length === 0
+                    ? 'Chọn ca muốn thanh toán'
+                    : selectedHasConflict
+                    ? 'Ca đã chọn bị trùng lịch / bảo trì'
                     : paymentChoice === 'LATER'
-                    ? `⚡ Xác nhận đặt giữ chỗ (${items.length} ca)`
-                    : `⚡ Đặt sân & Thanh toán (${items.length} ca - ${paymentChoice})`}
+                    ? `Xác nhận đặt giữ chỗ (${selectedIds.length} ca)`
+                    : `Đặt sân & Thanh toán (${selectedIds.length} ca - ${paymentChoice})`}
                 </button>
               </div>
             )}

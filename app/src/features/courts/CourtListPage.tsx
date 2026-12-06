@@ -3,15 +3,13 @@ import { useSearchParams, Link, useNavigate } from 'react-router';
 import { fetchCourts, type CourtItem } from './court.api';
 import { getAllSportsApi } from '../sports/sport.api';
 import { formatCurrency } from '../../shared/utils/format';
-import { getFirstMediaUrl } from '../../shared/utils/media';
+import { getCourtImage } from '../../shared/utils/media';
 import {
-  createWalkInBookingApi,
   getBookingQuoteApi,
   type BookingQuoteResponse,
 } from '../booking/booking.api';
-import PaymentSandboxModal from '../booking/PaymentSandboxModal';
-import { useAuthStore } from '../../shared/stores/authStore';
 import { useBookingCartStore } from '../../shared/stores/bookingCartStore';
+import { useAuthStore } from '../../shared/stores/authStore';
 import {
   isPastBookingSlot,
   getLocalTodayIso,
@@ -20,6 +18,12 @@ import {
   BOOKING_END_TIMES,
   timeToMinutes,
 } from '../../shared/utils/bookingTime';
+import AppIcon from '../../shared/components/AppIcon';
+import { AlertTriangle, ArrowLeft, ArrowRight, Building2, Clock, Goal, Landmark, MapPin, ShoppingCart, Star, Wrench, X } from 'lucide-react';
+import { flyToCart } from '../../shared/utils/flyToCart';
+
+// Số sân hiển thị trên mỗi trang danh sách sân
+const COURT_PAGE_SIZE = 24;
 
 export default function CourtListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -31,27 +35,24 @@ export default function CourtListPage() {
   const [sports, setSports] = useState<{ id: number; name: string }[]>([]);
   const [courts, setCourts] = useState<CourtItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Modal đặt sân nhanh
   const [bookingCourt, setBookingCourt] = useState<CourtItem | null>(null);
   const [bookingDate, setBookingDate] = useState(() => getLocalTodayIso());
   const [bookingStartTime, setBookingStartTime] = useState(() => getInitialBookingTimes(getLocalTodayIso()).startTime);
   const [bookingEndTime, setBookingEndTime] = useState(() => getInitialBookingTimes(getLocalTodayIso()).endTime);
-  const [bookingPaymentChoice, setBookingPaymentChoice] = useState<'VNPAY' | 'MOMO' | 'VIETQR' | 'LATER'>('VNPAY');
   const [bookingQuote, setBookingQuote] = useState<BookingQuoteResponse | null>(null);
-  const [bookingSubmitting, setBookingSubmitting] = useState(false);
-  const [bookingSuccessMsg, setBookingSuccessMsg] = useState<string | null>(null);
+
+  // Báo giá chỉ dùng khi khớp đúng sân/ngày/khung giờ đang chọn (tránh hiển thị giá của lần chọn trước)
+  const bookingQuoteKey = bookingCourt
+    ? `${bookingCourt.court_id}|${bookingDate}|${bookingStartTime}|${bookingEndTime}`
+    : '';
+  const [appliedQuoteKey, setAppliedQuoteKey] = useState('');
+  const activeQuote: BookingQuoteResponse | null =
+    bookingQuote && appliedQuoteKey === bookingQuoteKey ? bookingQuote : null;
   const [bookingErrorMsg, setBookingErrorMsg] = useState<string | null>(null);
 
-  const [activePaymentBooking, setActivePaymentBooking] = useState<{
-    bookingId: number;
-    courtName: string;
-    bookingDate: string;
-    startTime: string;
-    endTime: string;
-    totalPrice: number;
-    initialTab: 'VNPAY' | 'MOMO' | 'VIETQR';
-  } | null>(null);
 
   // Mở modal đặt sân và tự động chọn khung giờ tương lai gần nhất
   function handleOpenBooking(court: CourtItem) {
@@ -64,9 +65,7 @@ export default function CourtListPage() {
     setBookingDate(initial.bookingDate);
     setBookingStartTime(initial.startTime);
     setBookingEndTime(initial.endTime);
-    setBookingPaymentChoice('VNPAY');
     setBookingErrorMsg(null);
-    setBookingSuccessMsg(null);
   }
 
   function handleQuickDuration(hours: number) {
@@ -79,8 +78,14 @@ export default function CourtListPage() {
     setBookingErrorMsg(null);
   }
 
-  function handleAddToBookingCart() {
+  function handleAddToBookingCart(source?: HTMLElement | null) {
     if (!bookingCourt) return;
+
+    // Giỏ đặt sân gắn với tài khoản: khách chưa đăng nhập thì không thêm được
+    if (!user) {
+      setBookingErrorMsg('Vui lòng đăng nhập để thêm khung giờ vào giỏ đặt sân.');
+      return;
+    }
     if (isPastBookingSlot(bookingDate, bookingStartTime)) {
       setBookingErrorMsg(
         `Khung giờ ${bookingStartTime} ngày ${bookingDate} đã ở trong quá khứ. Vui lòng chọn khung giờ trong tương lai.`
@@ -91,17 +96,17 @@ export default function CourtListPage() {
       setBookingErrorMsg('Giờ kết thúc phải lớn hơn giờ bắt đầu.');
       return;
     }
-    if (bookingQuote && !bookingQuote.isAvailable) {
-      setBookingErrorMsg(bookingQuote.conflictReason || 'Khung giờ này đã bận hoặc sân đang bảo trì.');
+    if (activeQuote && !activeQuote.isAvailable) {
+      setBookingErrorMsg(activeQuote.conflictReason || 'Khung giờ này đã bận hoặc sân đang bảo trì.');
       return;
     }
 
-    const estimatedPrice =
-      bookingQuote?.totalPrice ||
-      Math.round(
-        ((timeToMinutes(bookingEndTime) - timeToMinutes(bookingStartTime)) / 60) *
-          (bookingCourt.price_per_hour || 200000)
-      );
+    if (!activeQuote) {
+      setBookingErrorMsg('Chưa lấy được báo giá cho khung giờ này. Vui lòng chờ một chút rồi thử lại.');
+      return;
+    }
+
+    const estimatedPrice = activeQuote.totalPrice;
 
     const res = useBookingCartStore.getState().addItem({
       courtId: bookingCourt.court_id,
@@ -122,12 +127,8 @@ export default function CourtListPage() {
     }
 
     setBookingErrorMsg(null);
-    setBookingSuccessMsg(res.message);
-    setTimeout(() => {
-      setBookingCourt(null);
-      setBookingSuccessMsg(null);
-      useBookingCartStore.getState().setOpen(true);
-    }, 650);
+    flyToCart(source);
+    setBookingCourt(null);
   }
 
   useEffect(() => {
@@ -143,7 +144,12 @@ export default function CourtListPage() {
       endTime: bookingEndTime,
     })
       .then((q) => {
-        if (!cancelled) setBookingQuote(q);
+        if (!cancelled) {
+          setBookingQuote(q);
+          setAppliedQuoteKey(
+            `${bookingCourt.court_id}|${bookingDate}|${bookingStartTime}|${bookingEndTime}`
+          );
+        }
       })
       .catch(() => {
         if (!cancelled) setBookingQuote(null);
@@ -192,6 +198,7 @@ export default function CourtListPage() {
   // Tải danh sách sân theo bộ lọc
   useEffect(() => {
     setLoading(true);
+    setCurrentPage(1);
     const params: { keyword?: string; sport_id?: string } = {};
     if (keyword.trim()) params.keyword = keyword.trim();
     if (selectedSport !== 'ALL') params.sport_id = selectedSport;
@@ -215,79 +222,23 @@ export default function CourtListPage() {
     setSearchParams(newParams);
   }
 
-  // Xác nhận đặt sân
-  async function handleConfirmBooking() {
-    if (!bookingCourt) return;
-    if (!user) {
-      alert('Vui lòng đăng nhập để đặt sân!');
-      return;
-    }
+  // Phân trang: 24 sân mỗi trang
+  const totalPages = Math.max(1, Math.ceil(courts.length / COURT_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * COURT_PAGE_SIZE;
+  const pagedCourts = courts.slice(startIndex, startIndex + COURT_PAGE_SIZE);
+  const pageNumbers = Array.from({ length: totalPages }, (_, i) => i + 1).filter(
+    (p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1
+  );
 
-    if (isPastBookingSlot(bookingDate, bookingStartTime)) {
-      setBookingErrorMsg(
-        `Khung giờ ${bookingStartTime} ngày ${bookingDate} đã ở trong quá khứ. Vui lòng chọn khung giờ trong tương lai.`
-      );
-      return;
-    }
-
-    if (timeToMinutes(bookingEndTime) <= timeToMinutes(bookingStartTime)) {
-      setBookingErrorMsg('Giờ kết thúc phải lớn hơn giờ bắt đầu.');
-      return;
-    }
-
-    setBookingSubmitting(true);
-    setBookingErrorMsg(null);
-    setBookingSuccessMsg(null);
-
-    try {
-      const res = await createWalkInBookingApi({
-        courtId: bookingCourt.court_id,
-        bookingDate,
-        startTime: bookingStartTime,
-        endTime: bookingEndTime,
-        customerName: user.fullName,
-        customerEmail: user.email,
-      });
-
-      const createdBooking = res?.data;
-      const createdId = createdBooking?.booking_id;
-      const createdPrice = Number(
-        createdBooking?.total_price ||
-          bookingQuote?.totalPrice ||
-          bookingCourt.price_per_hour ||
-          200000
-      );
-
-      if (createdId && bookingPaymentChoice !== 'LATER') {
-        const targetCourtName = bookingCourt.court_name;
-        setBookingCourt(null);
-        setActivePaymentBooking({
-          bookingId: createdId,
-          courtName: targetCourtName,
-          bookingDate,
-          startTime: bookingStartTime,
-          endTime: bookingEndTime,
-          totalPrice: createdPrice,
-          initialTab: bookingPaymentChoice,
-        });
-      } else {
-        setBookingSuccessMsg(
-          `Đã giữ chỗ sân "${bookingCourt.court_name}" (#SPL-${createdId || ''}) trong 10 phút. Trả cọc 30% hoặc 100% tại "Lịch đặt của tôi" để khoá lịch ngay (không cần chủ sân xác nhận)!`
-        );
-        setTimeout(() => {
-          setBookingCourt(null);
-          setBookingSuccessMsg(null);
-        }, 2000);
-      }
-    } catch (err: unknown) {
-      const errorObj = err as { response?: { data?: { message?: string } }; message?: string };
-      setBookingErrorMsg(
-        errorObj.response?.data?.message || 'Không thể đặt sân vào khung giờ này.'
-      );
-    } finally {
-      setBookingSubmitting(false);
-    }
+  function handleChangePage(page: number) {
+    const next = Math.min(Math.max(1, page), totalPages);
+    if (next === safePage) return;
+    setCurrentPage(next);
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+
+
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -313,7 +264,7 @@ export default function CourtListPage() {
           to="/"
           className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 px-4 py-2 rounded-xl border border-blue-200 self-start sm:self-auto"
         >
-          ← Quay lại Trang chủ
+          <AppIcon icon={ArrowLeft} /> Quay lại Trang chủ
         </Link>
       </div>
 
@@ -336,7 +287,7 @@ export default function CourtListPage() {
         </div>
 
         <div className="w-full md:w-56 px-3 py-2 bg-gray-50 rounded-xl border border-gray-200 flex items-center gap-2">
-          <span className="text-sm">⚽</span>
+          <span className="text-sm"><AppIcon icon={Goal} /></span>
           <select
             value={selectedSport}
             onChange={(e) => setSelectedSport(e.target.value)}
@@ -365,13 +316,18 @@ export default function CourtListPage() {
           <h2 className="text-lg font-bold text-gray-900">
             Danh sách sân ({courts.length})
           </h2>
+          {totalPages > 1 && (
+            <span className="text-xs font-bold text-gray-500 bg-white border border-gray-200 rounded-full px-3 py-1">
+              Trang {safePage}/{totalPages}
+            </span>
+          )}
         </div>
 
         {loading ? (
           <div className="text-center py-20 text-gray-400 font-medium">Đang tải danh sách sân...</div>
         ) : courts.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-2xl border border-gray-200 p-8">
-            <span className="text-4xl">🏟️</span>
+            <span className="text-4xl"><AppIcon icon={Landmark} /></span>
             <p className="mt-3 text-base font-bold text-gray-800">Không tìm thấy sân phù hợp</p>
             <p className="text-sm text-gray-500 mt-1">
               Thử tìm kiếm với từ khóa khác hoặc đặt lại bộ lọc môn thể thao.
@@ -388,7 +344,7 @@ export default function CourtListPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {courts.map((court) => {
+            {pagedCourts.map((court) => {
               const facId = court.facility_id || 3;
               const facilityUrl = `/facilities/${facId}?courtId=${court.court_id}#court-${court.court_id}`;
               return (
@@ -402,10 +358,7 @@ export default function CourtListPage() {
                     {/* Ảnh sân */}
                     <div className="relative h-44 w-full bg-gray-100 overflow-hidden">
                       <img
-                        src={getFirstMediaUrl(
-                          court.images,
-                          'https://images.unsplash.com/photo-1529900245534-5e6922026142?w=500&auto=format&fit=crop&q=80'
-                        )}
+                        src={getCourtImage(court)}
                         alt={court.court_name}
                         onError={(e) => {
                           e.currentTarget.src = '/nenHomePage.png';
@@ -417,7 +370,7 @@ export default function CourtListPage() {
                       </span>
                       {(court.status || 'ACTIVE').toUpperCase() === 'MAINTENANCE' ? (
                         <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 shadow-xs">
-                          🔧 Đang bảo trì
+                          <AppIcon icon={Wrench} /> Đang bảo trì
                         </span>
                       ) : (
                         <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full text-xs font-bold bg-black text-white shadow-xs">
@@ -432,17 +385,17 @@ export default function CourtListPage() {
                         {court.court_name}
                       </h3>
                       <p className="text-xs font-bold text-blue-600 mt-1 flex items-center gap-1">
-                        <span>🏢</span>
-                        <span className="hover:underline">{court.facility_name || 'Xem cụm sân mẹ'} →</span>
+                        <span><AppIcon icon={Building2} /></span>
+                        <span className="hover:underline">{court.facility_name || 'Xem cụm sân mẹ'} <AppIcon icon={ArrowRight} /></span>
                       </p>
                       <p className="text-xs text-gray-600 mt-1.5 flex items-center gap-1.5">
-                        <span>📍</span>
+                        <span><AppIcon icon={MapPin} /></span>
                         <span className="truncate">{court.address || court.facility_address || 'TP. Hồ Chí Minh'}</span>
                       </p>
 
                       <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
                         <span>Sức chứa: {court.capacity || 10} người</span>
-                        <span className="font-bold text-amber-500">★ 4.8</span>
+                        <span className="font-bold text-amber-500"><AppIcon icon={Star} /> 4.8</span>
                       </div>
                     </div>
                   </div>
@@ -452,7 +405,13 @@ export default function CourtListPage() {
                     <div>
                       <span className="text-[11px] text-gray-400 block">Giá từ</span>
                       <span className="text-base font-extrabold text-black">
-                        {formatCurrency(court.price_per_hour || 200000)}/h
+                        {court.price_per_hour
+                          ? `${formatCurrency(court.price_per_hour)}${
+                              court.max_price_per_hour && court.max_price_per_hour > court.price_per_hour
+                                ? ` – ${formatCurrency(court.max_price_per_hour)}`
+                                : ""
+                            }/h`
+                          : "Liên hệ"}
                       </span>
                     </div>
 
@@ -463,7 +422,7 @@ export default function CourtListPage() {
                         onClick={(e) => e.stopPropagation()}
                         className="bg-amber-100 text-amber-800 border border-amber-300 font-bold text-xs px-4 py-2.5 rounded-xl cursor-not-allowed"
                       >
-                        🔧 Đang bảo trì
+                        <AppIcon icon={Wrench} /> Đang bảo trì
                       </button>
                     ) : (
                       <button
@@ -482,12 +441,73 @@ export default function CourtListPage() {
             })}
           </div>
         )}
+
+        {/* Phân trang: 24 sân mỗi trang */}
+        {!loading && courts.length > 0 && totalPages > 1 && (
+          <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-3 bg-white border border-gray-200 rounded-2xl px-4 py-3 shadow-xs">
+            <p className="text-xs font-medium text-gray-500">
+              Hiển thị{' '}
+              <strong className="text-gray-900">
+                {startIndex + 1}-{Math.min(startIndex + COURT_PAGE_SIZE, courts.length)}
+              </strong>{' '}
+              trên <strong className="text-gray-900">{courts.length}</strong> sân
+            </p>
+
+            <div className="flex items-center gap-1.5 flex-wrap justify-center">
+              <button
+                type="button"
+                disabled={safePage === 1}
+                onClick={() => handleChangePage(safePage - 1)}
+                className="px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 text-gray-700 bg-white hover:bg-gray-50 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <AppIcon icon={ArrowLeft} /> Trước
+              </button>
+
+              {pageNumbers.map((page, idx) => {
+                const prev = pageNumbers[idx - 1];
+                const showGap = prev !== undefined && page - prev > 1;
+                return (
+                  <span key={page} className="flex items-center gap-1.5">
+                    {showGap && <span className="px-0.5 text-xs text-gray-400">…</span>}
+                    <button
+                      type="button"
+                      onClick={() => handleChangePage(page)}
+                      aria-current={page === safePage ? 'page' : undefined}
+                      className={`min-w-9 h-9 px-2.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                        page === safePage
+                          ? 'bg-[#1d63ed] text-white border-[#1d63ed] shadow-xs'
+                          : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                      }`}
+                    >
+                      {page}
+                    </button>
+                  </span>
+                );
+              })}
+
+              <button
+                type="button"
+                disabled={safePage === totalPages}
+                onClick={() => handleChangePage(safePage + 1)}
+                className="px-3 py-2 rounded-xl text-xs font-bold border border-gray-200 text-gray-700 bg-white hover:bg-gray-50 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                Sau <AppIcon icon={ArrowRight} />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Modal đặt sân */}
       {bookingCourt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          onClick={() => setBookingCourt(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between pb-3 border-b border-gray-100">
               <div>
                 <span className="text-[11px] font-bold text-blue-600 uppercase">Đặt sân thể thao</span>
@@ -497,7 +517,7 @@ export default function CourtListPage() {
                 onClick={() => setBookingCourt(null)}
                 className="text-gray-400 hover:text-gray-600 text-lg"
               >
-                ✕
+                <AppIcon icon={X} />
               </button>
             </div>
 
@@ -509,7 +529,14 @@ export default function CourtListPage() {
                 </div>
                 <div className="text-right">
                   <p className="text-xs text-gray-500">Giá tham khảo</p>
-                  <p className="font-bold text-blue-600">{formatCurrency(bookingCourt.price_per_hour || 200000)}/h</p>
+                  <p className="font-bold text-blue-600">
+                    {bookingCourt.price_per_hour
+                      ? bookingCourt.max_price_per_hour &&
+                        bookingCourt.max_price_per_hour > bookingCourt.price_per_hour
+                        ? `${formatCurrency(bookingCourt.price_per_hour)} - ${formatCurrency(bookingCourt.max_price_per_hour)}/h`
+                        : `${formatCurrency(bookingCourt.price_per_hour)}/h`
+                      : "Liên hệ"}
+                  </p>
                 </div>
               </div>
 
@@ -596,13 +623,28 @@ export default function CourtListPage() {
               </div>
 
               <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 text-xs space-y-1.5">
-                {bookingQuote?.slotBreakdown && bookingQuote.slotBreakdown.length > 0 && (
+                {activeQuote && activeQuote.durationMinutes > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Đơn giá áp dụng:</span>
+                    <span className="font-bold text-gray-900">
+                      {formatCurrency(Math.round(activeQuote.totalPrice / (activeQuote.durationMinutes / 60)))}/h
+                      {' · '}
+                      {activeQuote.dayType === 'HOLIDAY'
+                        ? 'Ngày lễ'
+                        : activeQuote.dayType === 'WEEKEND'
+                          ? 'Cuối tuần'
+                          : 'Ngày thường'}
+                    </span>
+                  </div>
+                )}
+
+                {activeQuote?.slotBreakdown && activeQuote.slotBreakdown.length > 0 && (
                   <div className="pb-1.5 border-b border-blue-200/70 space-y-1 max-h-24 overflow-y-auto">
                     <span className="text-[10px] font-bold text-blue-800 uppercase tracking-wider block">
                       Chi tiết giá tự động theo khung 30 phút:
                     </span>
                     <div className="grid grid-cols-2 gap-1">
-                      {bookingQuote.slotBreakdown.map((sb) => (
+                      {activeQuote.slotBreakdown.map((sb) => (
                         <div
                           key={sb.slot}
                           className={`px-2 py-0.5 rounded border text-[10px] flex items-center justify-between ${
@@ -612,7 +654,7 @@ export default function CourtListPage() {
                           }`}
                         >
                           <span className="font-semibold">
-                            {sb.slot} {sb.isPeak ? '🔥' : ''}
+                            {sb.slot} {sb.isPeak ? '' : ''}
                           </span>
                           <span className="font-bold">{formatCurrency(sb.slotPrice)}</span>
                         </div>
@@ -623,83 +665,28 @@ export default function CourtListPage() {
                 <div className="flex justify-between">
                   <span className="text-gray-600">Tổng tiền tự động:</span>
                   <strong className="text-sm font-black text-blue-700">
-                    {formatCurrency(
-                      bookingQuote?.totalPrice ||
-                        Math.round(
-                          ((timeToMinutes(bookingEndTime) - timeToMinutes(bookingStartTime)) / 60) *
-                            (bookingCourt.price_per_hour || 200000)
-                        )
-                    )}
+                    {activeQuote ? formatCurrency(activeQuote.totalPrice) : 'Đang tính giá...'}
                   </strong>
                 </div>
-                {bookingQuote && !bookingQuote.isAvailable && bookingQuote.conflictReason && (
+                {activeQuote && !activeQuote.isAvailable && activeQuote.conflictReason && (
                   <p className="text-[11px] font-bold text-red-600">
-                    ⚠️ {bookingQuote.conflictReason}
+                    <AppIcon icon={AlertTriangle} /> {activeQuote.conflictReason}
                   </p>
                 )}
               </div>
 
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 leading-relaxed">
-                <strong className="block mb-0.5">🔒 Trả 30% hoặc 100% để khoá lịch ngay</strong>
-                Thanh toán xong là khung giờ được chốt, <strong>không cần chủ sân xác nhận</strong>.
-                Chọn trả sau thì chỉ được giữ chỗ 10 phút.
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Phương thức thanh toán:
-                </label>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setBookingPaymentChoice('VNPAY')}
-                    className={`p-2 rounded-lg border text-left font-bold cursor-pointer ${
-                      bookingPaymentChoice === 'VNPAY'
-                        ? 'border-blue-600 bg-blue-50 text-blue-800'
-                        : 'border-gray-200 text-gray-600'
-                    }`}
-                  >
-                    🏦 VNPay Sandbox
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBookingPaymentChoice('MOMO')}
-                    className={`p-2 rounded-lg border text-left font-bold cursor-pointer ${
-                      bookingPaymentChoice === 'MOMO'
-                        ? 'border-pink-600 bg-pink-50 text-pink-800'
-                        : 'border-gray-200 text-gray-600'
-                    }`}
-                  >
-                    👛 MoMo Sandbox
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBookingPaymentChoice('VIETQR')}
-                    className={`p-2 rounded-lg border text-left font-bold cursor-pointer ${
-                      bookingPaymentChoice === 'VIETQR'
-                        ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                        : 'border-gray-200 text-gray-600'
-                    }`}
-                  >
-                    📲 VietQR Dự phòng
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBookingPaymentChoice('LATER')}
-                    className={`p-2 rounded-lg border text-left font-bold cursor-pointer ${
-                      bookingPaymentChoice === 'LATER'
-                        ? 'border-gray-900 bg-gray-100 text-gray-900'
-                        : 'border-gray-200 text-gray-600'
-                    }`}
-                  >
-                    ⏳ Giữ chỗ 10 phút, trả sau
-                  </button>
-                </div>
+              {/* Ghi chú: khung giờ được thêm vào Giỏ đặt sân trước khi thanh toán */}
+              <div className="p-3.5 rounded-2xl bg-blue-50 border border-blue-200 text-xs text-blue-900 space-y-1">
+                <p className="font-bold"><AppIcon icon={ShoppingCart} /> Thêm vào giỏ để giữ nhiều khung giờ</p>
+                <p className="text-[11px] text-blue-800 leading-relaxed">
+                  Khung giờ sẽ nằm trong <strong>Giỏ đặt sân</strong> ở thanh trên cùng. Mở giỏ để chọn cọc 30%
+                  hoặc trả 100% và hoàn tất đặt sân.
+                </p>
               </div>
 
               {isPastBookingSlot(bookingDate, bookingStartTime) && (
                 <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-800 text-xs flex items-center gap-2">
-                  <span>⏰</span>
+                  <span><AppIcon icon={Clock} /></span>
                   <span>
                     Khung giờ <strong>{bookingStartTime}</strong> ngày <strong>{bookingDate}</strong> đã ở trong quá khứ. Vui lòng chọn khung giờ trong tương lai.
                   </span>
@@ -708,79 +695,43 @@ export default function CourtListPage() {
 
               {bookingErrorMsg && (
                 <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-xs">
-                  ⚠️ {bookingErrorMsg}
+                  <AppIcon icon={AlertTriangle} /> {bookingErrorMsg}
+                  {!user && (
+                    <Link to="/login" className="ml-1 font-bold underline hover:text-red-700">
+                      Đăng nhập ngay
+                    </Link>
+                  )}
                 </div>
               )}
 
-              {bookingSuccessMsg && (
-                <div className="p-3 bg-green-50 border border-green-200 rounded-xl text-green-700 text-xs">
-                  ✓ {bookingSuccessMsg}
-                </div>
-              )}
             </div>
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-gray-100">
               <button
                 type="button"
                 onClick={() => setBookingCourt(null)}
-                className="px-3.5 py-2 text-xs font-bold text-gray-600 hover:bg-gray-100 rounded-lg cursor-pointer"
+                className="px-3.5 py-2 text-xs font-bold text-gray-600 hover:bg-gray-100 rounded-xl cursor-pointer"
               >
                 Đóng
               </button>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={
-                    bookingSubmitting ||
-                    isPastBookingSlot(bookingDate, bookingStartTime) ||
-                    (bookingQuote ? !bookingQuote.isAvailable : false)
-                  }
-                  onClick={handleAddToBookingCart}
-                  className="px-3.5 py-2.5 rounded-lg text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
-                >
-                  <span>🛒</span>
-                  <span>Thêm vào giỏ</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    bookingSubmitting ||
-                    isPastBookingSlot(bookingDate, bookingStartTime) ||
-                    (bookingQuote ? !bookingQuote.isAvailable : false)
-                  }
-                  onClick={handleConfirmBooking}
-                  className="px-4 py-2.5 rounded-lg text-xs font-bold bg-[#1d63ed] text-white hover:bg-blue-700 transition shadow-md disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  {bookingSubmitting
-                    ? 'Đang khóa & tạo đơn...'
-                    : isPastBookingSlot(bookingDate, bookingStartTime)
-                      ? 'Khung giờ đã qua'
-                      : bookingPaymentChoice === 'LATER'
-                        ? 'Xác nhận đặt giữ chỗ'
-                        : `Đặt ngay (${bookingPaymentChoice})`}
-                </button>
-              </div>
+
+              <button
+                type="button"
+                disabled={
+                  isPastBookingSlot(bookingDate, bookingStartTime) ||
+                  (activeQuote ? !activeQuote.isAvailable : false)
+                }
+                onClick={(e) => handleAddToBookingCart(e.currentTarget)}
+                className="px-5 py-2.5 rounded-xl text-xs font-bold bg-black text-white hover:bg-gray-800 transition shadow-md disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-2"
+              >
+                <AppIcon icon={ShoppingCart} /> Thêm vào giỏ đặt sân
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {activePaymentBooking && (
-        <PaymentSandboxModal
-          isOpen={Boolean(activePaymentBooking)}
-          bookingId={activePaymentBooking.bookingId}
-          courtName={activePaymentBooking.courtName}
-          bookingDate={activePaymentBooking.bookingDate}
-          startTime={activePaymentBooking.startTime}
-          endTime={activePaymentBooking.endTime}
-          totalPrice={activePaymentBooking.totalPrice}
-          initialTab={activePaymentBooking.initialTab}
-          onClose={() => setActivePaymentBooking(null)}
-          onPaymentSuccess={() => {
-            navigate('/bookings');
-          }}
-        />
-      )}
+
     </div>
   );
 }

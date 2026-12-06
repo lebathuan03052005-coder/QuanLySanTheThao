@@ -7,11 +7,11 @@ import { useNotificationStore } from '../stores/notificationStore';
  */
 export function useNotificationPolling() {
   const { user, token } = useAuthStore();
-  const { pollUnreadCount, reset, toastItem, dismissToast } = useNotificationStore();
+  const { pollUnreadCount, setAccountId, toastItem, dismissToast } = useNotificationStore();
 
   useEffect(() => {
+    setAccountId(token && user ? user.id : null);
     if (!token || !user) {
-      reset();
       return;
     }
 
@@ -35,7 +35,7 @@ export function useNotificationPolling() {
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('sportlink:refresh-notifications', handleRefreshEvent);
     };
-  }, [token, user?.id, pollUnreadCount, reset]);
+  }, [token, user?.id, pollUnreadCount, setAccountId]);
 
   useEffect(() => {
     if (!toastItem) return;
