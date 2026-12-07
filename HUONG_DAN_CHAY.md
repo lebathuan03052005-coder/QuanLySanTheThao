@@ -1,4 +1,54 @@
-``
+# Hướng dẫn chạy dự án SportLink
+
+## 🐳 Cách 1: Chạy toàn bộ dự án bằng Docker (Khuyên dùng - 1 lệnh)
+
+Chỉ cần cài sẵn **Docker Desktop** (không cần cài SQL Server hay Node.js cục bộ).
+
+### 1. (Tùy chọn) Cấu hình biến môi trường
+
+```powershell
+# Windows PowerShell (nếu muốn tùy chỉnh mật khẩu SA, JWT hoặc Google Client ID)
+copy .env.docker.example .env
+```
+
+> Nếu bỏ qua bước này, Docker Compose vẫn tự dùng cấu hình mặc định an toàn cho môi trường cục bộ.
+
+### 2. Khởi chạy toàn bộ hệ thống
+
+```bash
+# Chế độ chuẩn (Nginx build sẵn + Backend + SQL Server 2022 + tự động migrate & seed)
+docker compose up -d --build
+```
+
+Hoặc chạy **chế độ phát triển (Hot-Reload)** khi đang sửa code:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+```
+
+### 3. Địa chỉ truy cập & lệnh quản lý
+
+- **Frontend Web:** `http://localhost:5173`
+- **Backend API:** `http://localhost:3000` (hoặc qua proxy `http://localhost:5173/api`)
+- **SQL Server (kết nối từ SSMS / Azure Data Studio):** `localhost,14333` (`sa` / mật khẩu trong `.env`, mặc định `SportLink@2026!`)
+
+```bash
+# Xem trạng thái các container
+docker compose ps
+
+# Xem log khởi tạo CSDL hoặc backend
+docker compose logs -f db-init backend
+
+# Dừng hệ thống (giữ nguyên dữ liệu DB và ảnh upload)
+docker compose down
+
+# Dừng và xóa sạch dữ liệu DB để khởi tạo lại từ đầu
+docker compose down -v
+```
+
+---
+
+## 💻 Cách 2: Chạy thủ công trực tiếp trên máy (Node.js + SQL Server local)
 
 ### Bước 2: Cài đặt Dependencies
 

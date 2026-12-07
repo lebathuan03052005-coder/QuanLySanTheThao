@@ -1,3 +1,5 @@
+import path from 'path';
+import { pathToFileURL } from 'url';
 import { getPool } from '../core/config/db.js';
 
 /**
@@ -30,7 +32,7 @@ export async function runFacilityReviewMigration() {
   console.log('--- Hoàn thành Migration: Đánh giá cơ sở sân ---');
 }
 
-if (import.meta.url === `file:///${process.argv[1].replace(/\\/g, '/')}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   runFacilityReviewMigration()
     .then(() => process.exit(0))
     .catch((err) => {
