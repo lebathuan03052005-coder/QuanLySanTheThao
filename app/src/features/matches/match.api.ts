@@ -1,32 +1,135 @@
 import api from '../../shared/lib/axios';
 
+export interface MatchParticipant {
+  participantId: number;
+  matchId: number;
+  userId: number;
+  fullName: string;
+  phone?: string | null;
+  avatarUrl?: string | null;
+  reputationScore?: number;
+  teamSide: 'TEAM_A' | 'TEAM_B' | string;
+  role: 'HOST' | 'PLAYER' | 'OPPONENT_CAPTAIN' | string;
+  slotsCount: number;
+  joinStatus: 'JOINED' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'LEFT' | string;
+  joinNote?: string | null;
+  paymentStatus?: string;
+  amountToPay?: number | null;
+  joinedAt?: string;
+}
+
 export interface Match {
   id: number;
+  title?: string;
+  description?: string;
   hostId: number;
   hostName?: string | null;
+  hostPhone?: string | null;
+  hostAvatar?: string | null;
+  hostReputation?: number;
+  sportId?: number;
+  sport: string;
   courtId: number | null;
   courtName?: string | null;
-  sport: string;
+  facilityId?: number | null;
+  facilityName?: string | null;
+  facilityAddress?: string | null;
+  bookingDate?: string;
+  startClock?: string;
+  endClock?: string;
   matchDate: string;
   endTime?: string | null;
   slots: number;
   maxPlayers?: number;
   currentPlayers?: number;
+  matchType?: 'FIND_PLAYER' | 'FIND_OPPONENT' | string;
+  teamName?: string | null;
+  opponentTeamName?: string | null;
   level?: string | null;
+  costSplitType?: 'EQUAL' | '50_50' | '70_30' | 'HOST_FREE' | string;
+  totalCourtCost?: number | null;
   estimatedCostPerPerson?: number | null;
-  status: 'open' | 'full' | 'cancelled' | string;
+  holdMinutes?: number;
+  status: 'open' | 'full' | 'confirmed' | 'cancelled' | 'expired' | string;
+  cancelReason?: string | null;
+  bookingId?: number | null;
+  bookingStatus?: 'HOLD' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED' | string | null;
+  holdExpiresAt?: string | null;
+  holdRemainingSeconds?: number;
+  isHost?: boolean;
+  isJoined?: boolean;
+  participants?: MatchParticipant[];
+}
+
+export interface AvailableMatchCourt {
+  courtId: number;
+  courtName: string;
+  sportId: number;
+  sportName: string;
+  facilityId: number | null;
+  facilityName: string;
+  facilityAddress: string;
+  capacity: number;
+  totalPrice: number;
+  estimatedCostPerPerson: number;
+  costPerTeam: number;
+  isAvailable: boolean;
+  conflictReason: string | null;
+}
+
+export interface AvailableMatchCourtsResponse {
+  date: string;
+  startTime: string;
+  endTime: string;
+  totalCourts: number;
+  availableCount: number;
+  courts: AvailableMatchCourt[];
+}
+
+export interface MatchFilterParams {
+  status?: string;
+  matchType?: string;
+  sportId?: string | number;
+  sport?: string;
+  facilityId?: string | number;
+  level?: string;
+  date?: string;
+  maxCost?: number;
+  keyword?: string;
+  myMatches?: boolean;
+}
+
+export interface CreateMatchPayload {
+  title?: string;
+  description?: string;
+  matchType: 'FIND_PLAYER' | 'FIND_OPPONENT';
+  sportId: number;
+  courtId?: number | null;
+  facilityId?: number | null;
+  bookingDate: string;
+  startClock: string;
+  endClock: string;
+  maxPlayers: number;
+  initialPlayers?: number;
+  teamName?: string;
+  level?: string;
+  costSplitType?: 'EQUAL' | '50_50' | '70_30' | 'HOST_FREE';
+  estimatedCostPerPerson?: number | null;
+  contactPhone?: string;
+  holdMinutes?: number;
+  autoHoldCourt?: boolean;
 }
 
 /**
- * Lấy danh sách trận đấu đang mở.
+ * [S4-02] Lấy bảng tin kèo đấu với bộ lọc đa chiều và tìm kiếm.
  */
-export async function fetchMatches(): Promise<Match[]> {
-  const res = await api.get('/matches');
-  return res.data.data;
+export async function fetchMatches(params?: MatchFilterParams): Promise<Match[]> {
+  const res = await api.get('/matches', { params });
+  return res.data.data || [];
 }
 
 /**
- * Lấy chi tiết một trận đấu.
+ * Lấy chi tiết một kèo đấu kèm danh sách người chơi & thông tin giữ sân.
  */
 export async function fetchMatchById(id: number): Promise<Match> {
   const res = await api.get(`/matches/${id}`);
@@ -34,23 +137,79 @@ export async function fetchMatchById(id: number): Promise<Match> {
 }
 
 /**
- * Tạo trận đấu mới.
+ * [S4-04] Kiểm tra danh sách sân trống & tự động báo giá chia tiền theo khung giờ dự kiến tạo kèo.
  */
-export async function createMatch(data: Partial<Match>): Promise<Match> {
-  const res = await api.post('/matches', data);
+export async function fetchAvailableCourtsForMatch(params: {
+  sportId?: number | string;
+  facilityId?: number | string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  maxPlayers?: number;
+}): Promise<AvailableMatchCourtsResponse> {
+  const res = await api.get('/matches/available-courts', { params });
   return res.data.data;
 }
 
 /**
- * Tham gia trận đấu.
+ * [S4-01 & S4-04] Tạo kèo mới (Thiếu người / Tìm đối thủ) và tự động giữ sân (HOLD).
  */
-export async function joinMatch(matchId: number): Promise<void> {
-  await api.post(`/matches/${matchId}/join`);
+export async function createMatch(data: CreateMatchPayload): Promise<{
+  match: Match;
+  message: string;
+}> {
+  const res = await api.post('/matches', data);
+  return {
+    match: res.data.data,
+    message: res.data.message || 'Tạo kèo thành công!',
+  };
 }
 
 /**
- * Hủy trận đấu.
+ * [S4-05 / TC03] Tham gia kèo đấu / Nhận kèo đối thủ.
  */
-export async function cancelMatch(matchId: number): Promise<void> {
-  await api.delete(`/matches/${matchId}`);
+export async function joinMatch(
+  matchId: number,
+  payload?: {
+    slotsCount?: number;
+    teamSide?: 'TEAM_A' | 'TEAM_B';
+    opponentTeamName?: string;
+    note?: string;
+  }
+): Promise<{
+  message: string;
+  match?: Match;
+  autoConfirmedBookingId?: number | null;
+}> {
+  const res = await api.post(`/matches/${matchId}/join`, payload || {});
+  return {
+    message: res.data.message || 'Tham gia kèo thành công!',
+    match: res.data.data?.match,
+    autoConfirmedBookingId: res.data.data?.autoConfirmedBookingId,
+  };
+}
+
+/**
+ * Rời kèo đấu khi kèo còn đang mở.
+ */
+export async function leaveMatch(matchId: number): Promise<Match> {
+  const res = await api.post(`/matches/${matchId}/leave`);
+  return res.data.data;
+}
+
+/**
+ * [S4-07] Chủ kèo hủy kèo đấu và giải phóng sân ngay lập tức.
+ */
+export async function cancelMatch(
+  matchId: number,
+  reason?: string
+): Promise<{
+  message: string;
+  releasedBookingId?: number | null;
+}> {
+  const res = await api.post(`/matches/${matchId}/cancel`, { reason });
+  return {
+    message: res.data.message || 'Đã hủy kèo đấu và giải phóng sân.',
+    releasedBookingId: res.data.data?.releasedBookingId,
+  };
 }

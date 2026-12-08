@@ -324,6 +324,8 @@ async function runTests() {
     // Cleanup toàn bộ dữ liệu test
     try {
       if (testMatchId) {
+        await pool.request().input('mid', sql.Int, testMatchId).query('DELETE FROM transactions WHERE booking_id IN (SELECT booking_id FROM bookings WHERE match_id = @mid)');
+        await pool.request().input('mid', sql.Int, testMatchId).query('DELETE FROM bookings WHERE match_id = @mid');
         await pool.request().input('mid', sql.Int, testMatchId).query('DELETE FROM match_participants WHERE match_id = @mid');
         await pool.request().input('mid', sql.Int, testMatchId).query('DELETE FROM matches WHERE match_id = @mid');
       }
