@@ -3,11 +3,19 @@ import { createPortal } from "react-dom";
 
 interface ImageViewerModalProps {
   isOpen: boolean;
-  imageUrl: string;
+  imageUrl?: string;
   userName?: string;
   userRole?: string;
   onClose: () => void;
   onChangePhoto?: () => void;
+  /** Danh sách ảnh của thư viện để xem lần lượt (có nút chuyển ảnh) */
+  images?: string[];
+  /** Chú thích cho từng ảnh, đúng thứ tự với images */
+  labels?: string[];
+  /** Vị trí ảnh mở đầu tiên */
+  startIndex?: number;
+  /** Báo cho nơi gọi biết ảnh đang xem đã đổi (để ảnh chính & thumbnail chạy theo) */
+  onIndexChange?: (index: number) => void;
 }
 
 export default function ImageViewerModal({
@@ -17,23 +25,54 @@ export default function ImageViewerModal({
   userRole = "Manager",
   onClose,
   onChangePhoto,
+  images,
+  labels,
+  startIndex = 0,
+  onIndexChange,
 }: ImageViewerModalProps) {
   const [zoomLevel, setZoomLevel] = useState(1);
 
-  // Đóng modal khi nhấn phím Escape
+  const gallery = images && images.length > 0 ? images : imageUrl ? [imageUrl] : [];
+  const [index, setIndex] = useState(startIndex);
+  const currentIndex = gallery.length > 0 ? Math.min(Math.max(index, 0), gallery.length - 1) : 0;
+  const currentSrc = gallery[currentIndex] || imageUrl || "";
+  const currentLabel = labels?.[currentIndex] || userName;
+  const canNavigate = gallery.length > 1;
+
+  function goTo(step: number) {
+    if (!canNavigate) return;
+    setIndex((prev) => (prev + step + gallery.length) % gallery.length);
+    setZoomLevel(1);
+  }
+
+  // Đồng bộ ảnh đang xem ra bên ngoài (ảnh chính + thumbnail đi theo)
+  useEffect(() => {
+    if (isOpen) onIndexChange?.(currentIndex);
+  }, [isOpen, currentIndex, onIndexChange]);
+
+  // Đóng modal bằng Escape, chuyển ảnh bằng phím mũi tên
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         onClose();
       }
+      if (canNavigate && e.key === "ArrowLeft") {
+        setIndex((prev) => (prev - 1 + gallery.length) % gallery.length);
+        setZoomLevel(1);
+      }
+      if (canNavigate && e.key === "ArrowRight") {
+        setIndex((prev) => (prev + 1) % gallery.length);
+        setZoomLevel(1);
+      }
     }
     if (isOpen) {
       document.addEventListener("keydown", handleKeyDown);
-      // Reset zoom khi mở modal
+      // Về đúng ảnh được chọn và reset zoom mỗi lần mở modal
+      setIndex(Math.min(Math.max(startIndex, 0), Math.max(gallery.length - 1, 0)));
       setZoomLevel(1);
     }
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, startIndex, gallery.length, canNavigate]);
 
   if (!isOpen) return null;
 
@@ -56,8 +95,8 @@ export default function ImageViewerModal({
   function handleDownload(e: React.MouseEvent) {
     e.stopPropagation();
     const link = document.createElement("a");
-    link.href = imageUrl;
-    link.download = `avatar-${userName.toLowerCase().replace(/\s+/g, "-")}.jpg`;
+    link.href = currentSrc;
+    link.download = `avatar-${currentLabel.toLowerCase().replace(/\s+/g, "-")}.jpg`;
     link.target = "_blank";
     link.rel = "noreferrer";
     document.body.appendChild(link);
@@ -77,21 +116,26 @@ export default function ImageViewerModal({
       >
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-slate-800 border border-slate-700 overflow-hidden shrink-0 flex items-center justify-center">
-            {imageUrl ? (
+            {currentSrc ? (
               <img
-                src={imageUrl}
-                alt={userName}
+                src={currentSrc}
+                alt={currentLabel}
                 className="w-full h-full object-cover"
               />
             ) : (
               <span className="font-bold text-sm">
-                {userName[0]?.toUpperCase()}
+                {currentLabel[0]?.toUpperCase()}
               </span>
             )}
           </div>
           <div>
-            <h4 className="font-semibold text-sm text-slate-100">{userName}</h4>
+            <h4 className="font-semibold text-sm text-slate-100">{currentLabel}</h4>
             <p className="text-xs text-slate-400 capitalize">{userRole}</p>
+            {canNavigate && (
+              <p className="text-[11px] font-bold text-slate-300 mt-0.5">
+                Ảnh {currentIndex + 1} / {gallery.length}
+              </p>
+            )}
           </div>
         </div>
 
@@ -234,17 +278,31 @@ export default function ImageViewerModal({
         onClick={(e) => e.stopPropagation()}
         className="relative max-w-[90vw] max-h-[82vh] flex items-center justify-center cursor-default"
       >
-        {imageUrl ? (
+        {canNavigate && (
+          <button
+            type="button"
+            onClick={() => goTo(-1)}
+            title="Ảnh trước"
+            aria-label="Ảnh trước"
+            className="fixed left-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-black/60 hover:bg-black text-white flex items-center justify-center shadow-xl border border-slate-600/60 transition cursor-pointer"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+        )}
+
+        {currentSrc ? (
           <img
-            src={imageUrl}
-            alt={userName}
+            src={currentSrc}
+            alt={currentLabel}
             style={{ transform: `scale(${zoomLevel})` }}
             className="max-h-[82vh] max-w-[90vw] object-contain rounded-2xl shadow-2xl border border-slate-700/60 transition-transform duration-200 ease-out"
           />
         ) : (
           <div className="w-64 h-64 rounded-3xl bg-gradient-to-tr from-[#3b82f6] to-[#8b5cf6] flex flex-col items-center justify-center text-white p-6 shadow-2xl">
             <span className="text-6xl font-extrabold mb-2">
-              {userName[0]?.toUpperCase()}
+              {currentLabel[0]?.toUpperCase()}
             </span>
             <span className="text-sm font-medium text-white/80">
               Chưa có ảnh đại diện
@@ -263,11 +321,27 @@ export default function ImageViewerModal({
             )}
           </div>
         )}
+
+        {canNavigate && (
+          <button
+            type="button"
+            onClick={() => goTo(1)}
+            title="Ảnh sau"
+            aria-label="Ảnh sau"
+            className="fixed right-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-black/60 hover:bg-black text-white flex items-center justify-center shadow-xl border border-slate-600/60 transition cursor-pointer"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        )}
       </div>
 
       {/* Chú thích phía dưới */}
       <div className="absolute bottom-4 text-xs text-slate-400/80 pointer-events-none">
-        Bấm bất kỳ đâu bên ngoài hoặc phím Esc để đóng
+        {canNavigate
+          ? "Dùng phím hoặc nút hai bên để xem toàn bộ ảnh của sân · Esc để đóng"
+          : "Bấm bất kỳ đâu bên ngoài hoặc phím Esc để đóng"}
       </div>
     </div>,
     document.body

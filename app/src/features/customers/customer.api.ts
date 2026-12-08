@@ -11,6 +11,10 @@ export interface CustomerItem {
   status: 'ACTIVE' | 'LOCKED';
   reputationScore: number;
   avatarUrl: string | null;
+  gender?: 'MALE' | 'FEMALE' | 'OTHER' | string | null;
+  dateOfBirth?: string | null;
+  address?: string | null;
+  favoriteSports?: number[];
   createdAt: string;
   totalBookings: number;
   completedBookings: number;

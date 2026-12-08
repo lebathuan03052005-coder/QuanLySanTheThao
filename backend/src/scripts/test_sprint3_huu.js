@@ -172,11 +172,13 @@ async function runTests() {
       bio: 'Đam mê thể thao phong trào PTIT',
     });
 
+    // API trả favoriteSports là mảng sport_id (nhận cả tên môn khi gửi lên, tự quy đổi sang id)
     assert(
       updatedProfile.fullName === 'Trần Lê Quang Hữu (Updated)' &&
         updatedProfile.gender === 'MALE' &&
         Array.isArray(updatedProfile.favoriteSports) &&
-        updatedProfile.favoriteSports.includes('Pickleball') &&
+        updatedProfile.favoriteSports.length === 3 &&
+        updatedProfile.favoriteSports.every((v) => Number.isInteger(v) && v > 0) &&
         updatedProfile.address === 'TP. Thủ Đức, TP. Hồ Chí Minh',
       'S3-02.2: Cập nhật thông tin hồ sơ Người chơi (Họ tên, Giới tính, Ngày sinh, Địa chỉ, Môn yêu thích, Bio) & đồng bộ CRM'
     );

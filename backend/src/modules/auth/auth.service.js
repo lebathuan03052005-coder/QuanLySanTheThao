@@ -19,6 +19,8 @@ async function ensureUserProfileColumns(pool) {
         ALTER TABLE [dbo].[users] ADD [gender] NVARCHAR(20) NULL;
       IF COL_LENGTH('dbo.users', 'dob') IS NULL
         ALTER TABLE [dbo].[users] ADD [dob] DATE NULL;
+      IF COL_LENGTH('dbo.users', 'date_of_birth') IS NULL
+        ALTER TABLE [dbo].[users] ADD [date_of_birth] DATE NULL;
       IF COL_LENGTH('dbo.users', 'address') IS NULL
         ALTER TABLE [dbo].[users] ADD [address] NVARCHAR(255) NULL;
       IF COL_LENGTH('dbo.users', 'bio') IS NULL
@@ -536,7 +538,8 @@ export async function getUserById(userId) {
     .input('id', userId)
     .query(`
       SELECT user_id, full_name, phone, email, role, avatar_url, reputation_score,
-             status, gender, dob, address, bio, favorite_sports, created_at
+             status, gender, dob, address, bio, favorite_sports, created_at,
+             CONVERT(VARCHAR(10), date_of_birth, 23) AS date_of_birth
       FROM users
       WHERE user_id = @id
     `);
@@ -609,14 +612,13 @@ export async function getUserById(userId) {
     status: user.status || 'ACTIVE',
     gender: user.gender || '',
     dob: dobStr,
+    dateOfBirth: user.date_of_birth || dobStr,
     address: user.address || '',
     bio: user.bio || '',
-    favoriteSports: user.favorite_sports
-      ? String(user.favorite_sports)
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : ['Bóng đá', 'Cầu lông', 'Pickleball'],
+    favoriteSports: String(user.favorite_sports || '')
+      .split(',')
+      .map((v) => Number(String(v).trim()))
+      .filter((v) => Number.isFinite(v) && v > 0),
     createdAt: user.created_at,
     stats,
   };
@@ -664,22 +666,38 @@ export async function updateProfile(userId, data = {}) {
   }
 
   const gender = data.gender !== undefined ? String(data.gender).trim() : current.gender;
+  const dobInput = data.dateOfBirth !== undefined ? data.dateOfBirth : data.dob;
   const dob =
-    data.dob !== undefined && String(data.dob).trim() !== ''
-      ? String(data.dob).trim()
+    dobInput !== undefined && String(dobInput).trim() !== ''
+      ? String(dobInput).trim().slice(0, 10)
       : null;
   const address =
     data.address !== undefined ? String(data.address).trim() : current.address;
   const bio = data.bio !== undefined ? String(data.bio).trim() : current.bio;
 
-  let favSportsStr = '';
+  // Môn yêu thích: chuẩn hóa về danh sách sport_id (nhận cả id lẫn tên môn)
+  let favValues;
   if (Array.isArray(data.favoriteSports)) {
-    favSportsStr = data.favoriteSports.map((s) => String(s).trim()).filter(Boolean).join(', ');
+    favValues = data.favoriteSports;
   } else if (typeof data.favoriteSports === 'string') {
-    favSportsStr = data.favoriteSports.trim();
+    favValues = data.favoriteSports.split(',');
   } else {
-    favSportsStr = (current.favoriteSports || []).join(', ');
+    favValues = current.favoriteSports || [];
   }
+
+  const favTokens = favValues.map((v) => String(v).trim()).filter(Boolean);
+  let favSportIds = favTokens;
+  if (favTokens.some((t) => !/^\d+$/.test(t))) {
+    // Có tên môn thể thao → tra cứu sang sport_id để lưu thống nhất
+    const sportsRes = await pool.request().query('SELECT sport_id, sport_name FROM sports');
+    const byName = new Map(
+      sportsRes.recordset.map((r) => [String(r.sport_name || '').trim().toLowerCase(), Number(r.sport_id)])
+    );
+    favSportIds = favTokens
+      .map((t) => (/^\d+$/.test(t) ? Number(t) : byName.get(t.toLowerCase())))
+      .filter((v) => Number.isFinite(v) && v > 0);
+  }
+  const favSportsStr = [...new Set(favSportIds.map((v) => String(v)))].join(',');
 
   await pool
     .request()
@@ -697,6 +715,7 @@ export async function updateProfile(userId, data = {}) {
           phone = @phone,
           gender = @gender,
           dob = @dob,
+          date_of_birth = CASE WHEN @dob IS NULL THEN NULL ELSE CAST(@dob AS DATE) END,
           address = @address,
           bio = @bio,
           favorite_sports = @favoriteSports

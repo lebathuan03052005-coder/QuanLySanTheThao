@@ -9,6 +9,8 @@ import {
   type CourtOption,
   type StaffStatus,
 } from "./staff.api";
+import AppIcon from '../../shared/components/AppIcon';
+import { AlertTriangle, Check, Users, Volleyball, X } from 'lucide-react';
 
 // Hàm tính toán danh sách số trang hiển thị
 function getPageNumbers(current: number, total: number): (number | string)[] {
@@ -271,7 +273,7 @@ export default function StaffManagementPage() {
       {/* Toast thông báo nổi */}
       {toastMsg && (
         <div className="fixed top-6 right-6 z-50 flex items-center gap-2 px-5 py-3 bg-emerald-600 text-white rounded-2xl shadow-2xl animate-fade-in font-medium text-sm">
-          <span>✓</span>
+          <span><AppIcon icon={Check} /></span>
           <span>{toastMsg}</span>
         </div>
       )}
@@ -438,7 +440,7 @@ export default function StaffManagementPage() {
         ) : filteredStaff.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 md:p-16 text-center">
             <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-slate-100 flex items-center justify-center text-3xl shadow-xs">
-              👥
+              <AppIcon icon={Users} />
             </div>
             <h4 className="text-base font-bold text-slate-800">Chưa có nhân viên nào phù hợp</h4>
             <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
@@ -514,7 +516,7 @@ export default function StaffManagementPage() {
                                 key={court.courtId}
                                 className="inline-flex items-center gap-1 text-[11px] font-medium bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200 shadow-xs"
                               >
-                                <span>🎾</span>
+                                <span><AppIcon icon={Volleyball} /></span>
                                 <span className="truncate max-w-[120px]">
                                   {court.courtName}
                                 </span>
@@ -749,7 +751,7 @@ export default function StaffManagementPage() {
                 onClick={() => setIsModalOpen(false)}
                 className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
               >
-                ✕
+                <AppIcon icon={X} />
               </button>
             </div>
 
@@ -946,7 +948,7 @@ export default function StaffManagementPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
           <div className="w-full max-w-md bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-2xl">
             <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center text-2xl mb-4">
-              ⚠️
+              <AppIcon icon={AlertTriangle} />
             </div>
             <h3 className="text-lg font-bold text-slate-900">Xác nhận cập nhật trạng thái</h3>
             <p className="text-sm text-slate-600 mt-2">
@@ -1001,7 +1003,7 @@ export default function StaffManagementPage() {
                 onClick={() => setViewingStaff(null)}
                 className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
               >
-                ✕
+                <AppIcon icon={X} />
               </button>
             </div>
 
@@ -1051,7 +1053,7 @@ export default function StaffManagementPage() {
                         key={c.courtId}
                         className="flex items-center justify-between text-xs text-slate-800 p-2 bg-white rounded-lg border border-slate-200/60 shadow-2xs"
                       >
-                        <span className="font-semibold">🎾 {c.courtName}</span>
+                        <span className="font-semibold"><AppIcon icon={Volleyball} /> {c.courtName}</span>
                         <span className="text-[11px] text-slate-500">{c.address}</span>
                       </div>
                     ))

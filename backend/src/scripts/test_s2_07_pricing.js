@@ -26,8 +26,8 @@ async function runTest() {
 
   // 2. Test updateCourtPrices với bộ quy tắc mẫu mới
   const newRules = [
-    { day_type: 'NORMAL', start_time: '06:00', end_time: '17:00', price: 90000 },
-    { day_type: 'NORMAL', start_time: '17:00', end_time: '23:00', price: 160000 },
+    { day_type: 'WEEKDAY', start_time: '06:00', end_time: '17:00', price: 90000 },
+    { day_type: 'WEEKDAY', start_time: '17:00', end_time: '23:00', price: 160000 },
     { day_type: 'WEEKEND', start_time: '06:00', end_time: '23:00', price: 190000 },
     { day_type: 'HOLIDAY', start_time: '06:00', end_time: '23:00', price: 220000 },
   ];
@@ -54,7 +54,7 @@ async function runTest() {
   let negativePriceBlocked = false;
   try {
     await courtService.updateCourtPrices(courtId, [
-      { day_type: 'NORMAL', start_time: '06:00', end_time: '12:00', price: -50000 }
+      { day_type: 'WEEKDAY', start_time: '06:00', end_time: '12:00', price: -50000 }
     ]);
   } catch (err) {
     negativePriceBlocked = true;

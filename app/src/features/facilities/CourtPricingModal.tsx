@@ -5,6 +5,8 @@ import {
   type CourtItem,
   type CourtPriceRule,
 } from './facility.api';
+import AppIcon from '../../shared/components/AppIcon';
+import { AlertTriangle, ArrowRight, Banknote, CalendarDays, Check, Goal, PartyPopper, Plus, Save, Sparkles, Trash2, Volleyball, X, Zap } from 'lucide-react';
 
 interface CourtPricingModalProps {
   court: CourtItem | null;
@@ -173,7 +175,7 @@ export default function CourtPricingModal({
         <div className="px-6 py-5 bg-gradient-to-r from-teal-700 via-emerald-700 to-teal-800 text-white flex items-center justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xl">💰</span>
+              <span className="text-xl"><AppIcon icon={Banknote} /></span>
               <h3 className="text-lg font-extrabold tracking-tight">Cấu hình Biểu phí Động (WBS 3.2)</h3>
             </div>
             <p className="text-xs text-teal-100/90 mt-1">
@@ -185,7 +187,7 @@ export default function CourtPricingModal({
             type="button"
             className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
           >
-            ✕
+            <AppIcon icon={X} />
           </button>
         </div>
 
@@ -193,14 +195,14 @@ export default function CourtPricingModal({
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
           {error && (
             <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2">
-              <span>⚠️</span>
+              <span><AppIcon icon={AlertTriangle} /></span>
               <span>{error}</span>
             </div>
           )}
 
           {successMsg && (
             <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold flex items-center gap-2">
-              <span>✅</span>
+              <span><AppIcon icon={Check} /></span>
               <span>{successMsg}</span>
             </div>
           )}
@@ -209,7 +211,7 @@ export default function CourtPricingModal({
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
             <div className="flex items-center justify-between gap-2 mb-2">
               <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                ⚡ Áp dụng nhanh Biểu giá mẫu (Presets)
+                <AppIcon icon={Zap} /> Áp dụng nhanh Biểu giá mẫu (Presets)
               </span>
             </div>
             <div className="grid grid-cols-3 gap-2">
@@ -218,21 +220,21 @@ export default function CourtPricingModal({
                 onClick={() => applyPreset('FOOTBALL')}
                 className="px-3 py-2 text-xs font-bold text-emerald-800 bg-emerald-100/80 hover:bg-emerald-200/80 rounded-xl transition-colors cursor-pointer text-center"
               >
-                ⚽ Sân Bóng đá
+                <AppIcon icon={Goal} /> Sân Bóng đá
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset('BADMINTON')}
                 className="px-3 py-2 text-xs font-bold text-cyan-800 bg-cyan-100/80 hover:bg-cyan-200/80 rounded-xl transition-colors cursor-pointer text-center"
               >
-                🏸 Cầu lông / Pickleball
+                <AppIcon icon={Volleyball} /> Cầu lông / Pickleball
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset('TENNIS')}
                 className="px-3 py-2 text-xs font-bold text-indigo-800 bg-indigo-100/80 hover:bg-indigo-200/80 rounded-xl transition-colors cursor-pointer text-center"
               >
-                🎾 Sân Tennis
+                <AppIcon icon={Volleyball} /> Sân Tennis
               </button>
             </div>
           </div>
@@ -248,7 +250,7 @@ export default function CourtPricingModal({
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              📅 Ngày thường (T2 - T6)
+              <AppIcon icon={CalendarDays} /> Ngày thường (T2 - T6)
             </button>
             <button
               type="button"
@@ -259,7 +261,7 @@ export default function CourtPricingModal({
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              🌟 Cuối tuần (T7, CN)
+              <AppIcon icon={Sparkles} /> Cuối tuần (T7, CN)
             </button>
             <button
               type="button"
@@ -270,7 +272,7 @@ export default function CourtPricingModal({
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              🎉 Ngày lễ Quốc gia
+              <AppIcon icon={PartyPopper} /> Ngày lễ Quốc gia
             </button>
           </div>
 
@@ -285,7 +287,7 @@ export default function CourtPricingModal({
                 onClick={handleAddSlot}
                 className="text-xs font-bold text-teal-700 hover:text-teal-800 flex items-center gap-1 cursor-pointer"
               >
-                <span>➕ Thêm khung giờ</span>
+                <span><AppIcon icon={Plus} /> Thêm khung giờ</span>
               </button>
             </div>
 
@@ -316,7 +318,7 @@ export default function CourtPricingModal({
                           className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-800 focus:outline-teal-600"
                         />
                       </div>
-                      <span className="text-slate-400 font-bold mt-3">➔</span>
+                      <span className="text-slate-400 font-bold mt-3"><AppIcon icon={ArrowRight} /></span>
                       <div className="flex-1">
                         <label className="block text-[10px] font-bold text-slate-500 uppercase">Đến giờ</label>
                         <input
@@ -346,7 +348,7 @@ export default function CourtPricingModal({
                       title="Xóa khung giờ"
                       className="w-8 h-8 rounded-xl bg-red-50 text-red-600 hover:bg-red-100 flex items-center justify-center transition-colors cursor-pointer shrink-0 mt-3"
                     >
-                      🗑️
+                      <AppIcon icon={Trash2} />
                     </button>
                   </div>
                 ))}
@@ -381,7 +383,7 @@ export default function CourtPricingModal({
                   <span>Đang lưu...</span>
                 </>
               ) : (
-                <span>💾 Lưu biểu giá</span>
+                <span><AppIcon icon={Save} /> Lưu biểu giá</span>
               )}
             </button>
           </div>

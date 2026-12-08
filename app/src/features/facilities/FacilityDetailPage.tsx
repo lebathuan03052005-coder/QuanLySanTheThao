@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useParams, Link, useSearchParams } from "react-router";
 import {
   getPublicFacilitiesApi,
@@ -13,19 +13,19 @@ import {
 import { fetchCourts, type CourtItem } from "../courts/court.api";
 import { formatCurrency } from "../../shared/utils/format";
 import {
-  createWalkInBookingApi,
   getCourtAvailabilityApi,
   getBookingQuoteApi,
   type CourtAvailabilityResponse,
   type BookingQuoteResponse,
 } from "../booking/booking.api";
-import PaymentSandboxModal from "../booking/PaymentSandboxModal";
+import FacilityReviewSection from "../reputation/FacilityReviewSection";
+import { reputationApi, type FacilityReviewsData } from "../reputation/reputationApi";
 import { useAuthStore } from "../../shared/stores/authStore";
 import { useBookingCartStore } from "../../shared/stores/bookingCartStore";
 import { SportIconMono } from "../home/PlayerHomePage";
 import ImageCropModal from "../../shared/components/ImageCropModal";
 import ImageViewerModal from "../../shared/components/ImageViewerModal";
-import { getMediaUrl, parseImages, getFirstMediaUrl } from "../../shared/utils/media";
+import { getMediaUrl, parseImages, getCourtImage } from "../../shared/utils/media";
 import {
   isPastBookingSlot,
   getLocalTodayIso,
@@ -34,6 +34,9 @@ import {
   BOOKING_END_TIMES,
   timeToMinutes,
 } from "../../shared/utils/bookingTime";
+import AppIcon from '../../shared/components/AppIcon';
+import { AlertTriangle, ArrowLeft, Camera, Clock, Crown, FolderOpen, Landmark, MapPin, Pencil, Search, ShieldCheck, ShoppingCart, Star, Target, Wrench, X } from 'lucide-react';
+import { flyToCart } from '../../shared/utils/flyToCart';
 
 // Dữ liệu mẫu cơ sở sân mẹ phục vụ fallback khi chưa kết nối DB
 const FALLBACK_FACILITIES = [
@@ -202,6 +205,32 @@ export default function FacilityDetailPage() {
     images: "/nenHomePage.png",
   });
 
+  // Đánh giá cơ sở: dùng chung cho điểm số trên thẻ sân con và khối đánh giá bên dưới
+  const [facilityReviews, setFacilityReviews] = useState<FacilityReviewsData | null>(null);
+  const [reviewsLoading, setReviewsLoading] = useState(true);
+  const [reviewsError, setReviewsError] = useState<string | null>(null);
+
+  const loadFacilityReviews = useCallback(async () => {
+    setReviewsLoading(true);
+    setReviewsError(null);
+    try {
+      const result = await reputationApi.getFacilityReviews(facility.facility_id, 1, 20);
+      setFacilityReviews(result);
+    } catch (err: any) {
+      setReviewsError(err?.response?.data?.message || "Không tải được đánh giá của cơ sở.");
+      setFacilityReviews(null);
+    } finally {
+      setReviewsLoading(false);
+    }
+  }, [facility.facility_id]);
+
+  useEffect(() => {
+    loadFacilityReviews();
+  }, [loadFacilityReviews]);
+
+  const facilityAverageRating = facilityReviews?.stats.average_rating ?? 0;
+  const facilityReviewCount = facilityReviews?.stats.total_reviews ?? 0;
+
   const [facilityImages, setFacilityImages] = useState<string[]>([]);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [courts, setCourts] = useState<CourtItem[]>([]);
@@ -215,10 +244,8 @@ export default function FacilityDetailPage() {
           Number(user.id) === Number(facility.owner_id)))
   );
 
-  // Modal xem ảnh toàn màn hình (Lightbox)
+  // Modal xem ảnh toàn màn hình (Lightbox) — dùng chung activeImageIndex với ảnh chính & thumbnail
   const [isViewerOpen, setIsViewerOpen] = useState(false);
-  const [viewerImageSrc, setViewerImageSrc] = useState<string | null>(null);
-  const [viewerTitle, setViewerTitle] = useState<string | null>(null);
 
   // Modal cắt ảnh (ImageCropModal)
   const [isCropModalOpen, setIsCropModalOpen] = useState(false);
@@ -251,23 +278,19 @@ export default function FacilityDetailPage() {
   const [bookingDate, setBookingDate] = useState(() => getLocalTodayIso());
   const [bookingStartTime, setBookingStartTime] = useState(() => getInitialBookingTimes(getLocalTodayIso()).startTime);
   const [bookingEndTime, setBookingEndTime] = useState(() => getInitialBookingTimes(getLocalTodayIso()).endTime);
-  const [bookingPaymentChoice, setBookingPaymentChoice] = useState<"VNPAY" | "MOMO" | "VIETQR" | "LATER">("VNPAY");
   const [courtAvailability, setCourtAvailability] = useState<CourtAvailabilityResponse | null>(null);
   const [bookingQuote, setBookingQuote] = useState<BookingQuoteResponse | null>(null);
-  const [bookingSubmitting, setBookingSubmitting] = useState(false);
-  const [bookingSuccessMsg, setBookingSuccessMsg] = useState<string | null>(null);
+
+  // Báo giá chỉ dùng khi khớp đúng sân/ngày/khung giờ đang chọn (tránh hiển thị giá của lần chọn trước)
+  const bookingQuoteKey = bookingCourt
+    ? `${bookingCourt.court_id}|${bookingDate}|${bookingStartTime}|${bookingEndTime}`
+    : '';
+  const [appliedQuoteKey, setAppliedQuoteKey] = useState('');
+  const activeQuote: BookingQuoteResponse | null =
+    bookingQuote && appliedQuoteKey === bookingQuoteKey ? bookingQuote : null;
   const [bookingErrorMsg, setBookingErrorMsg] = useState<string | null>(null);
 
   // Modal cổng thanh toán trực tuyến ngay sau khi tạo đơn đặt sân (S3-08 & S3-09)
-  const [activePaymentBooking, setActivePaymentBooking] = useState<{
-    bookingId: number;
-    courtName: string;
-    bookingDate: string;
-    startTime: string;
-    endTime: string;
-    totalPrice: number;
-    initialTab: "VNPAY" | "MOMO" | "VIETQR";
-  } | null>(null);
 
   // Mở modal đặt sân và tự động chọn khung giờ tương lai gần nhất
   function handleOpenBooking(court: CourtItem) {
@@ -280,9 +303,7 @@ export default function FacilityDetailPage() {
     setBookingDate(initial.bookingDate);
     setBookingStartTime(initial.startTime);
     setBookingEndTime(initial.endTime);
-    setBookingPaymentChoice("VNPAY");
     setBookingErrorMsg(null);
-    setBookingSuccessMsg(null);
   }
 
   function handleQuickDuration(hours: number) {
@@ -295,8 +316,15 @@ export default function FacilityDetailPage() {
     setBookingErrorMsg(null);
   }
 
-  function handleAddToBookingCart() {
+  function handleAddToBookingCart(source?: HTMLElement | null) {
     if (!bookingCourt) return;
+
+    // Giỏ đặt sân gắn với tài khoản: khách chưa đăng nhập thì không thêm được
+    if (!user) {
+      setBookingErrorMsg("Vui lòng đăng nhập để thêm khung giờ vào giỏ đặt sân.");
+      return;
+    }
+
     if (isPastBookingSlot(bookingDate, bookingStartTime)) {
       setBookingErrorMsg(
         `Khung giờ ${bookingStartTime} ngày ${bookingDate} đã ở trong quá khứ. Vui lòng chọn khung giờ trong tương lai.`
@@ -307,17 +335,17 @@ export default function FacilityDetailPage() {
       setBookingErrorMsg("Giờ kết thúc phải lớn hơn giờ bắt đầu.");
       return;
     }
-    if (bookingQuote && !bookingQuote.isAvailable) {
-      setBookingErrorMsg(bookingQuote.conflictReason || "Khung giờ này đã bận hoặc sân đang bảo trì.");
+    if (activeQuote && !activeQuote.isAvailable) {
+      setBookingErrorMsg(activeQuote.conflictReason || "Khung giờ này đã bận hoặc sân đang bảo trì.");
       return;
     }
 
-    const estimatedPrice =
-      bookingQuote?.totalPrice ||
-      Math.round(
-        ((timeToMinutes(bookingEndTime) - timeToMinutes(bookingStartTime)) / 60) *
-          (bookingCourt.price_per_hour || 150000)
-      );
+    if (!activeQuote) {
+      setBookingErrorMsg("Chưa lấy được báo giá cho khung giờ này. Vui lòng chờ một chút rồi thử lại.");
+      return;
+    }
+
+    const estimatedPrice = activeQuote.totalPrice;
 
     const res = useBookingCartStore.getState().addItem({
       courtId: bookingCourt.court_id,
@@ -338,12 +366,8 @@ export default function FacilityDetailPage() {
     }
 
     setBookingErrorMsg(null);
-    setBookingSuccessMsg(res.message);
-    setTimeout(() => {
-      setBookingCourt(null);
-      setBookingSuccessMsg(null);
-      useBookingCartStore.getState().setOpen(true);
-    }, 650);
+    flyToCart(source);
+    setBookingCourt(null);
   }
 
   // Tải lịch trống/đã đặt và báo giá động tự động khi người chơi đổi ngày hoặc khung giờ
@@ -371,7 +395,12 @@ export default function FacilityDetailPage() {
         endTime: bookingEndTime,
       })
         .then((q) => {
-          if (!cancelled) setBookingQuote(q);
+          if (!cancelled) {
+            setBookingQuote(q);
+            setAppliedQuoteKey(
+              `${bookingCourt.court_id}|${bookingDate}|${bookingStartTime}|${bookingEndTime}`
+            );
+          }
         })
         .catch(() => {
           if (!cancelled) setBookingQuote(null);
@@ -566,6 +595,40 @@ export default function FacilityDetailPage() {
     return court.sport_name?.toLowerCase() === selectedSportFilter.toLowerCase();
   });
 
+  // Thư viện ảnh của sân mẹ = ảnh cơ sở + ảnh của toàn bộ sân con (mỗi sân một ảnh riêng)
+  const galleryItems = useMemo(() => {
+    const items: { src: string; label: string; isFacility: boolean; raw?: string }[] = [];
+    const seen = new Set<string>();
+    const push = (src: string, label: string, isFacility: boolean, raw?: string) => {
+      if (!src || seen.has(src)) return;
+      seen.add(src);
+      items.push({ src, label, isFacility, raw });
+    };
+
+    facilityImages.forEach((img) => push(getMediaUrl(img), "Ảnh cơ sở", true, img));
+
+    courts.forEach((court) => {
+      const uploaded = parseImages(court.images)
+        .map((img) => getMediaUrl(img))
+        .filter(Boolean);
+      if (uploaded.length > 0) {
+        uploaded.forEach((src) => push(src, court.court_name, false));
+      } else {
+        push(getCourtImage(court, ""), court.court_name, false);
+      }
+    });
+
+    return items;
+  }, [facilityImages, courts]);
+
+  const safeImageIndex = Math.min(activeImageIndex, Math.max(galleryItems.length - 1, 0));
+
+  // Mở lightbox xem toàn bộ ảnh cơ sở + sân con
+  function openGallery(index: number) {
+    setActiveImageIndex(index);
+    setIsViewerOpen(true);
+  }
+
   // Mở modal sửa thông tin cơ sở
   function handleOpenEditModal() {
     setEditName(facility.name);
@@ -749,79 +812,7 @@ export default function FacilityDetailPage() {
     }
   }
 
-  // Xử lý xác nhận đặt sân
-  async function handleConfirmBooking() {
-    if (!bookingCourt) return;
-    if (!user) {
-      alert("Vui lòng đăng nhập để đặt sân!");
-      return;
-    }
 
-    if (isPastBookingSlot(bookingDate, bookingStartTime)) {
-      setBookingErrorMsg(
-        `Khung giờ ${bookingStartTime} ngày ${bookingDate} đã ở trong quá khứ. Vui lòng chọn khung giờ trong tương lai.`
-      );
-      return;
-    }
-
-    if (timeToMinutes(bookingEndTime) <= timeToMinutes(bookingStartTime)) {
-      setBookingErrorMsg("Giờ kết thúc phải lớn hơn giờ bắt đầu.");
-      return;
-    }
-
-    setBookingSubmitting(true);
-    setBookingErrorMsg(null);
-    setBookingSuccessMsg(null);
-
-    try {
-      const res = await createWalkInBookingApi({
-        courtId: bookingCourt.court_id,
-        bookingDate,
-        startTime: bookingStartTime,
-        endTime: bookingEndTime,
-        customerName: user.fullName,
-        customerEmail: user.email,
-      });
-
-      const createdBooking = res?.data;
-      const createdId = createdBooking?.booking_id;
-      const createdPrice = Number(
-        createdBooking?.total_price ||
-          bookingQuote?.totalPrice ||
-          bookingCourt.price_per_hour ||
-          200000
-      );
-
-      if (createdId && bookingPaymentChoice !== "LATER") {
-        const targetCourtName = bookingCourt.court_name;
-        setBookingCourt(null);
-        setActivePaymentBooking({
-          bookingId: createdId,
-          courtName: targetCourtName,
-          bookingDate,
-          startTime: bookingStartTime,
-          endTime: bookingEndTime,
-          totalPrice: createdPrice,
-          initialTab: bookingPaymentChoice,
-        });
-      } else {
-        setBookingSuccessMsg(
-          `Đã giữ chỗ sân "${bookingCourt.court_name}" (#SPL-${createdId || ""}) trong 10 phút! Trả cọc 30% hoặc 100% tại "Lịch đặt của tôi" để khoá lịch ngay (không cần chủ sân xác nhận); quá hạn khung giờ sẽ tự mở lại.`
-        );
-        setTimeout(() => {
-          setBookingCourt(null);
-          setBookingSuccessMsg(null);
-        }, 2200);
-      }
-    } catch (err: unknown) {
-      const errorObj = err as { response?: { status?: number; data?: { message?: string } }; message?: string };
-      setBookingErrorMsg(
-        errorObj.response?.data?.message || "Không thể đặt sân vào khung giờ này."
-      );
-    } finally {
-      setBookingSubmitting(false);
-    }
-  }
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 min-h-screen">
@@ -869,13 +860,13 @@ export default function FacilityDetailPage() {
             </h1>
             {isOwnerOfFacility && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-amber-400 text-black shadow-xs">
-                <span>👑</span>
+                <span><AppIcon icon={Crown} /></span>
                 <span>BẠN LÀ CHỦ CƠ SỞ NÀY</span>
               </span>
             )}
           </div>
           <p className="text-sm text-gray-600 mt-1 flex items-center gap-1.5">
-            <span>📍</span>
+            <span><AppIcon icon={MapPin} /></span>
             <span>{facility.address}</span>
           </p>
         </div>
@@ -887,7 +878,7 @@ export default function FacilityDetailPage() {
               onClick={handleOpenEditModal}
               className="text-xs font-bold text-black bg-amber-100 hover:bg-amber-200 border border-amber-300 px-4 py-2.5 rounded-xl transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
             >
-              <span>✏️</span>
+              <span><AppIcon icon={Pencil} /></span>
               <span>Sửa thông tin cơ sở</span>
             </button>
           )}
@@ -896,7 +887,7 @@ export default function FacilityDetailPage() {
             to="/courts"
             className="text-xs font-bold text-gray-800 hover:bg-gray-100 bg-white px-4 py-2.5 rounded-xl border border-gray-200 transition shadow-2xs"
           >
-            ← Danh sách sân
+            <AppIcon icon={ArrowLeft} /> Danh sách sân
           </Link>
         </div>
       </div>
@@ -908,43 +899,55 @@ export default function FacilityDetailPage() {
           <div>
             {/* Ảnh chính đang hiển thị */}
             <div className="relative aspect-16/10 rounded-2xl overflow-hidden bg-gray-200 shadow-xs group">
-              <img
-                src={getMediaUrl(facilityImages[activeImageIndex] || facility.images)}
-                alt={facility.name}
-                onError={(e) => { e.currentTarget.src = "/nenHomePage.png"; }}
-                className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-300"
-              />
+              <button
+                type="button"
+                onClick={() => openGallery(safeImageIndex)}
+                className="block w-full h-full cursor-zoom-in"
+                title="Nhấn để xem toàn bộ ảnh của cơ sở và các sân con"
+              >
+                <img
+                  src={galleryItems[safeImageIndex]?.src || getMediaUrl(facility.images)}
+                  alt={galleryItems[safeImageIndex]?.label || facility.name}
+                  onError={(e) => { e.currentTarget.src = "/nenHomePage.png"; }}
+                  className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-300"
+                />
+              </button>
 
               <div className="absolute top-3 left-3 flex items-center gap-2">
                 <span className="px-3 py-1 rounded-full text-xs font-bold bg-black text-white shadow-md">
                   Cơ sở đang hoạt động
                 </span>
                 <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white/90 backdrop-blur-xs text-gray-800 shadow-xs">
-                  Ảnh {activeImageIndex + 1}/{facilityImages.length}
+                  Ảnh {safeImageIndex + 1}/{Math.max(galleryItems.length, 1)}
                 </span>
               </div>
 
               {/* Nút phóng to xem ảnh toàn cảnh */}
               <button
                 type="button"
-                onClick={() => {
-                  setViewerImageSrc(getMediaUrl(facilityImages[activeImageIndex] || facility.images));
-                  setViewerTitle(`${facility.name} - Ảnh ${activeImageIndex + 1}`);
-                  setIsViewerOpen(true);
-                }}
+                onClick={() => openGallery(safeImageIndex)}
                 className="absolute bottom-3 right-3 p-2 rounded-xl bg-black/70 hover:bg-black text-white text-xs font-bold transition shadow-md flex items-center gap-1.5 cursor-pointer"
-                title="Phóng to ảnh"
+                title="Mở thư viện ảnh, xem lần lượt bằng phím "
               >
-                <span>🔍</span>
-                <span>Xem ảnh lớn</span>
+                <span><AppIcon icon={Search} /></span>
+                <span>Xem toàn bộ {Math.max(galleryItems.length, 1)} ảnh</span>
               </button>
             </div>
+
+            {/* Chú thích ảnh đang xem (ảnh cơ sở hay ảnh của sân con nào) */}
+            <p className="mt-2 text-[11px] font-semibold text-gray-600 flex items-center gap-1.5 truncate">
+              <span>{galleryItems[safeImageIndex]?.isFacility ? "" : ""}</span>
+              <span className="truncate">{galleryItems[safeImageIndex]?.label || facility.name}</span>
+              <span className="text-gray-400 font-medium">
+                · {galleryItems.length} ảnh (cơ sở + {courts.length} sân con)
+              </span>
+            </p>
 
             {/* Dải ảnh Thumbnail bên dưới ảnh chính */}
             <div className="mt-3">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold text-gray-700">
-                  Thư viện ảnh cơ sở ({facilityImages.length})
+                  Thư viện ảnh cơ sở &amp; sân con ({galleryItems.length})
                 </span>
                 {isOwnerOfFacility && (
                   <div className="flex items-center gap-2">
@@ -954,7 +957,7 @@ export default function FacilityDetailPage() {
                       disabled={isBatchUploading}
                       className="text-xs font-bold text-emerald-700 hover:text-emerald-900 hover:underline flex items-center gap-1 cursor-pointer disabled:opacity-50"
                     >
-                      <span>📁 Tải nhiều ảnh</span>
+                      <span><AppIcon icon={FolderOpen} /> Tải nhiều ảnh</span>
                     </button>
                     <span className="text-gray-300">|</span>
                     <button
@@ -962,43 +965,52 @@ export default function FacilityDetailPage() {
                       onClick={() => facilityFileInputRef.current?.click()}
                       className="text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1 cursor-pointer"
                     >
-                      <span>📸 Tải & Cắt</span>
+                      <span><AppIcon icon={Camera} /> Tải & Cắt</span>
                     </button>
                   </div>
                 )}
               </div>
 
               <div className="flex items-center gap-2.5 overflow-x-auto pb-2 scrollbar-none">
-                {facilityImages.map((imgUrl, idx) => (
+                {galleryItems.map((item, idx) => (
                   <div key={idx} className="relative shrink-0 group/thumb">
                     <button
                       type="button"
                       onClick={() => setActiveImageIndex(idx)}
+                      onDoubleClick={() => openGallery(idx)}
+                      title={`${item.label} — nhấn để xem, nhấn đúp để mở toàn bộ ảnh`}
                       className={`relative w-16 h-12 rounded-xl overflow-hidden border-2 transition-all cursor-pointer block ${
-                        idx === activeImageIndex
+                        idx === safeImageIndex
                           ? "border-black shadow-md scale-105"
-                          : "border-gray-200 opacity-70 hover:opacity-100 hover:border-gray-400"
+                          : item.isFacility
+                            ? "border-gray-200 opacity-70 hover:opacity-100 hover:border-gray-400"
+                            : "border-blue-200 opacity-80 hover:opacity-100 hover:border-blue-500"
                       }`}
                     >
                       <img
-                        src={getMediaUrl(imgUrl)}
-                        alt={`Ảnh ${idx + 1}`}
+                        src={item.src}
+                        alt={item.label}
                         className="w-full h-full object-cover"
                       />
+                      {!item.isFacility && (
+                        <span className="absolute bottom-0 left-0 right-0 text-[8px] font-bold text-white bg-black/60 px-1 py-0.5 truncate">
+                          Sân con
+                        </span>
+                      )}
                     </button>
 
-                    {/* Nút xóa ảnh (chỉ hiển thị với Owner khi cơ sở có từ 2 ảnh trở lên) */}
-                    {isOwnerOfFacility && facilityImages.length > 1 && (
+                    {/* Nút xóa ảnh (chỉ hiển thị với Owner và chỉ với ảnh của cơ sở) */}
+                    {isOwnerOfFacility && item.isFacility && facilityImages.length > 1 && (
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleDeleteFacilityImage(imgUrl);
+                          handleDeleteFacilityImage(item.raw || "");
                         }}
                         className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center opacity-0 group-hover/thumb:opacity-100 transition shadow-md hover:bg-red-700 cursor-pointer"
                         title="Xóa ảnh này"
                       >
-                        ✕
+                        <AppIcon icon={X} />
                       </button>
                     )}
                   </div>
@@ -1025,7 +1037,7 @@ export default function FacilityDetailPage() {
           {isOwnerOfFacility && (
             <div className="mt-4 pt-3 border-t border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs bg-amber-50/70 p-3 rounded-2xl border border-amber-200">
               <div className="flex items-center gap-1.5 text-amber-900 font-bold">
-                <span>🛡️</span>
+                <span><AppIcon icon={ShieldCheck} /></span>
                 <span>
                   {isBatchUploading
                     ? "Đang tải ảnh lên máy chủ..."
@@ -1040,7 +1052,7 @@ export default function FacilityDetailPage() {
                   className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition shadow-xs cursor-pointer flex items-center gap-1 disabled:opacity-50"
                   title="Chọn cùng lúc nhiều file ảnh để tải lên"
                 >
-                  <span>📁</span>
+                  <span><AppIcon icon={FolderOpen} /></span>
                   <span>{isBatchUploading ? "Đang tải..." : "Tải nhiều ảnh"}</span>
                 </button>
                 <button
@@ -1049,7 +1061,7 @@ export default function FacilityDetailPage() {
                   className="px-3 py-1.5 bg-black hover:bg-gray-800 text-white font-bold rounded-xl transition shadow-xs cursor-pointer flex items-center gap-1"
                   title="Tải 1 ảnh và căn chỉnh khung hình tỉ lệ 16:10"
                 >
-                  <span>📸</span>
+                  <span><AppIcon icon={Camera} /></span>
                   <span>Tải & Cắt ảnh</span>
                 </button>
               </div>
@@ -1109,7 +1121,7 @@ export default function FacilityDetailPage() {
                   onClick={handleOpenEditModal}
                   className="px-3.5 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-900 font-bold transition cursor-pointer"
                 >
-                  ✏️ Sửa hotline & mô tả
+                  <AppIcon icon={Pencil} /> Sửa hotline & mô tả
                 </button>
               )}
               <a
@@ -1118,7 +1130,7 @@ export default function FacilityDetailPage() {
                 rel="noreferrer"
                 className="px-4 py-2 rounded-xl bg-black hover:bg-gray-800 text-white font-bold transition flex items-center gap-1.5"
               >
-                <span>📍</span>
+                <span><AppIcon icon={MapPin} /></span>
                 <span>Chỉ đường Google Maps</span>
               </a>
             </div>
@@ -1178,7 +1190,7 @@ export default function FacilityDetailPage() {
           <div className="text-center py-20 text-gray-400 font-medium">Đang tải danh sách sân con...</div>
         ) : filteredCourts.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-3xl border border-gray-200 p-8 shadow-xs">
-            <span className="text-4xl">🏟️</span>
+            <span className="text-4xl"><AppIcon icon={Landmark} /></span>
             <p className="mt-3 text-base font-bold text-gray-800">Không có sân con nào phù hợp</p>
             <p className="text-xs text-gray-500 mt-1">Thử chọn "Tất cả" để xem toàn bộ sân của cơ sở này.</p>
           </div>
@@ -1186,8 +1198,8 @@ export default function FacilityDetailPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredCourts.map((court) => {
               const isHighlighted = highlightedCourtId === court.court_id;
-              const courtImg = getFirstMediaUrl(
-                court.images,
+              const courtImg = getCourtImage(
+                court,
                 getMediaUrl(facilityImages[0] || "/nenHomePage.png")
               );
               return (
@@ -1204,7 +1216,7 @@ export default function FacilityDetailPage() {
                   {isHighlighted && (
                     <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full text-xs font-black bg-amber-400 text-black shadow-xl flex items-center gap-2 whitespace-nowrap animate-bounce">
                       <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-ping"></span>
-                      <span>🎯 SÂN BẠN VỪA CHỌN</span>
+                      <span><AppIcon icon={Target} /> SÂN BẠN VỪA CHỌN</span>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -1214,7 +1226,7 @@ export default function FacilityDetailPage() {
                         className="ml-1 text-black/70 hover:text-black font-bold text-xs cursor-pointer"
                         title="Đóng nổi bật"
                       >
-                        ✕
+                        <AppIcon icon={X} />
                       </button>
                     </div>
                   )}
@@ -1238,7 +1250,7 @@ export default function FacilityDetailPage() {
                         </span>
                         {(court.status || "ACTIVE").toUpperCase() === "MAINTENANCE" ? (
                           <span className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-full shadow-xs">
-                            🔧 Đang bảo trì
+                            <AppIcon icon={Wrench} /> Đang bảo trì
                           </span>
                         ) : (
                           <span className="text-[10px] font-bold text-emerald-700 bg-white/95 px-2 py-0.5 rounded-full shadow-xs">
@@ -1251,14 +1263,13 @@ export default function FacilityDetailPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          setViewerImageSrc(courtImg);
-                          setViewerTitle(court.court_name);
-                          setIsViewerOpen(true);
+                          const idx = galleryItems.findIndex((item) => item.src === courtImg);
+                          openGallery(idx >= 0 ? idx : safeImageIndex);
                         }}
                         className="absolute bottom-3 right-3 p-1.5 rounded-lg bg-black/60 hover:bg-black text-white text-[10px] font-bold transition shadow-xs flex items-center gap-1 cursor-pointer"
                         title="Xem ảnh lớn"
                       >
-                        <span>🔍</span>
+                        <span><AppIcon icon={Search} /></span>
                       </button>
 
                       {/* Nút Đổi ảnh / Xóa ảnh dành cho Owner của cơ sở */}
@@ -1276,7 +1287,7 @@ export default function FacilityDetailPage() {
                             className="px-2.5 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-black text-[11px] font-bold transition shadow-md flex items-center gap-1 cursor-pointer"
                             title="Tải ảnh mới cho sân này"
                           >
-                            <span>📷</span>
+                            <span><AppIcon icon={Camera} /></span>
                             <span>Đổi ảnh</span>
                           </button>
 
@@ -1287,7 +1298,7 @@ export default function FacilityDetailPage() {
                               className="w-7 h-7 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition shadow-md flex items-center justify-center cursor-pointer"
                               title="Xóa ảnh riêng của sân này"
                             >
-                              ✕
+                              <AppIcon icon={X} />
                             </button>
                           )}
                         </div>
@@ -1315,7 +1326,14 @@ export default function FacilityDetailPage() {
 
                       <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
                         <span>Sức chứa: {court.capacity || 10} người</span>
-                        <span className="font-bold text-amber-500">★ 4.9</span>
+                        {facilityAverageRating > 0 && (
+                          <span
+                            className="font-bold text-amber-500 inline-flex items-center gap-1"
+                            title={`Điểm đánh giá trung bình của cơ sở từ ${facilityReviewCount} lượt đánh giá`}
+                          >
+                            <AppIcon icon={Star} /> {facilityAverageRating.toFixed(1)}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1323,9 +1341,11 @@ export default function FacilityDetailPage() {
                   {/* Giá & Nút Đặt sân */}
                   <div className="p-5 pt-0 flex items-center justify-between">
                     <div>
-                      <span className="text-[10px] text-gray-400 block font-medium">Giá thuê</span>
+                      <span className="text-[10px] text-gray-400 block font-medium">Giá thuê từ</span>
                       <strong className="text-base font-black text-gray-900">
-                        {formatCurrency(court.price_per_hour || 150000)}/h
+                        {court.price_per_hour
+                          ? `${formatCurrency(court.price_per_hour)}/h`
+                          : "Liên hệ"}
                       </strong>
                     </div>
 
@@ -1335,7 +1355,7 @@ export default function FacilityDetailPage() {
                         disabled
                         className="px-4 py-2.5 bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold rounded-xl cursor-not-allowed"
                       >
-                        🔧 Đang bảo trì
+                        <AppIcon icon={Wrench} /> Đang bảo trì
                       </button>
                     ) : (
                       <button
@@ -1354,6 +1374,16 @@ export default function FacilityDetailPage() {
         )}
       </div>
 
+      {/* Khu vực đánh giá uy tín cơ sở sân */}
+      <FacilityReviewSection
+        facilityId={facility.facility_id}
+        facilityName={facility.name}
+        data={facilityReviews}
+        loading={reviewsLoading}
+        error={reviewsError}
+        onReload={loadFacilityReviews}
+      />
+
       {/* ========================================================================= */}
       {/* MODAL 1: Chỉnh sửa thông tin cơ sở (Tên, Địa chỉ, Hotline, Mô tả)          */}
       {/* ========================================================================= */}
@@ -1370,14 +1400,14 @@ export default function FacilityDetailPage() {
                 onClick={() => setIsEditModalOpen(false)}
                 className="text-gray-400 hover:text-gray-600 text-lg p-1 cursor-pointer"
               >
-                ✕
+                <AppIcon icon={X} />
               </button>
             </div>
 
             <form onSubmit={handleSaveFacilityInfo} className="mt-4 space-y-4">
               {editError && (
                 <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-xs">
-                  ⚠️ {editError}
+                  <AppIcon icon={AlertTriangle} /> {editError}
                 </div>
               )}
 
@@ -1470,16 +1500,16 @@ export default function FacilityDetailPage() {
       {/* ========================================================================= */}
       {/* MODAL 3: Xem ảnh lớn toàn màn hình (ImageViewerModal)                     */}
       {/* ========================================================================= */}
-      {isViewerOpen && viewerImageSrc && (
+      {isViewerOpen && galleryItems.length > 0 && (
         <ImageViewerModal
           isOpen={isViewerOpen}
-          imageUrl={viewerImageSrc}
-          userName={viewerTitle || facility.name}
-          userRole="Ảnh cơ sở thể thao"
-          onClose={() => {
-            setIsViewerOpen(false);
-            setViewerImageSrc(null);
-          }}
+          images={galleryItems.map((item) => item.src)}
+          labels={galleryItems.map((item) => item.label)}
+          startIndex={safeImageIndex}
+          onIndexChange={setActiveImageIndex}
+          userName={facility.name}
+          userRole={`Thư viện ảnh cơ sở & ${courts.length} sân con`}
+          onClose={() => setIsViewerOpen(false)}
         />
       )}
 
@@ -1487,8 +1517,14 @@ export default function FacilityDetailPage() {
       {/* MODAL 4: Đặt sân trực tuyến cho người chơi                                 */}
       {/* ========================================================================= */}
       {bookingCourt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-gray-100">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
+          onClick={() => setBookingCourt(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-gray-100 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between pb-3 border-b border-gray-100">
               <div>
                 <span className="text-[11px] font-bold text-gray-500 uppercase">Đặt sân trực tuyến</span>
@@ -1498,7 +1534,7 @@ export default function FacilityDetailPage() {
                 onClick={() => setBookingCourt(null)}
                 className="text-gray-400 hover:text-gray-600 text-lg p-1 cursor-pointer"
               >
-                ✕
+                <AppIcon icon={X} />
               </button>
             </div>
 
@@ -1510,7 +1546,14 @@ export default function FacilityDetailPage() {
                 </div>
                 <div className="text-right">
                   <p className="text-xs text-gray-500">Giá thuê</p>
-                  <p className="font-extrabold text-gray-900">{formatCurrency(bookingCourt.price_per_hour || 150000)}/h</p>
+                  <p className="font-extrabold text-gray-900">
+                    {bookingCourt.price_per_hour
+                      ? bookingCourt.max_price_per_hour &&
+                        bookingCourt.max_price_per_hour > bookingCourt.price_per_hour
+                        ? `${formatCurrency(bookingCourt.price_per_hour)} - ${formatCurrency(bookingCourt.max_price_per_hour)}/h`
+                        : `${formatCurrency(bookingCourt.price_per_hour)}/h`
+                      : "Liên hệ"}
+                  </p>
                 </div>
               </div>
 
@@ -1605,7 +1648,7 @@ export default function FacilityDetailPage() {
                     {courtAvailability.bookedSlots.length > 0 && (
                       <div>
                         <span className="font-bold text-gray-700 block mb-1">
-                          📌 Khung giờ đã có người đặt ({bookingDate}):
+                          <AppIcon icon={MapPin} /> Khung giờ đã có người đặt ({bookingDate}):
                         </span>
                         <div className="flex flex-wrap gap-1.5">
                           {courtAvailability.bookedSlots.map((slot) => (
@@ -1622,7 +1665,7 @@ export default function FacilityDetailPage() {
                     {courtAvailability.maintenanceSlots.length > 0 && (
                       <div>
                         <span className="font-bold text-amber-800 block mb-1">
-                          🔧 Khung giờ khóa bảo trì ({bookingDate}):
+                          <AppIcon icon={Wrench} /> Khung giờ khóa bảo trì ({bookingDate}):
                         </span>
                         <div className="flex flex-wrap gap-1.5">
                           {courtAvailability.maintenanceSlots.map((m) => (
@@ -1646,11 +1689,11 @@ export default function FacilityDetailPage() {
                     Thời lượng ({bookingStartTime} – {bookingEndTime}):
                   </span>
                   <span className="font-bold text-gray-900">
-                    {bookingQuote
-                      ? `${bookingQuote.durationHours} giờ (${
-                          bookingQuote.dayType === "HOLIDAY"
+                    {activeQuote
+                      ? `${activeQuote.durationHours} giờ (${
+                          activeQuote.dayType === "HOLIDAY"
                             ? "Ngày lễ"
-                            : bookingQuote.dayType === "WEEKEND"
+                            : activeQuote.dayType === "WEEKEND"
                               ? "Cuối tuần"
                               : "Ngày thường"
                         })`
@@ -1658,13 +1701,22 @@ export default function FacilityDetailPage() {
                   </span>
                 </div>
 
-                {bookingQuote?.slotBreakdown && bookingQuote.slotBreakdown.length > 0 && (
+                {activeQuote && activeQuote.durationMinutes > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-600 font-medium">Đơn giá áp dụng:</span>
+                    <span className="font-bold text-gray-900">
+                      {formatCurrency(Math.round(activeQuote.totalPrice / (activeQuote.durationMinutes / 60)))}/h
+                    </span>
+                  </div>
+                )}
+
+                {activeQuote?.slotBreakdown && activeQuote.slotBreakdown.length > 0 && (
                   <div className="pt-1.5 border-t border-blue-200/60 space-y-1 max-h-28 overflow-y-auto">
                     <span className="text-[10px] font-bold text-blue-800 uppercase tracking-wider block">
                       Chi tiết tự động tính tiền từng khung 30 phút:
                     </span>
                     <div className="grid grid-cols-2 gap-1">
-                      {bookingQuote.slotBreakdown.map((sb) => (
+                      {activeQuote.slotBreakdown.map((sb) => (
                         <div
                           key={sb.slot}
                           className={`px-2 py-1 rounded-lg border text-[10px] flex items-center justify-between ${
@@ -1674,7 +1726,7 @@ export default function FacilityDetailPage() {
                           }`}
                         >
                           <span className="font-semibold">
-                            {sb.slot} {sb.isPeak ? "🔥" : ""}
+                            {sb.slot} {sb.isPeak ? "" : ""}
                           </span>
                           <span className="font-bold">{formatCurrency(sb.slotPrice)}</span>
                         </div>
@@ -1686,88 +1738,28 @@ export default function FacilityDetailPage() {
                 <div className="flex items-center justify-between pt-1 border-t border-blue-200/70">
                   <span className="font-bold text-blue-900">Tổng tiền tự động:</span>
                   <strong className="text-base font-black text-blue-700">
-                    {formatCurrency(
-                      bookingQuote?.totalPrice ||
-                        Math.round(
-                          ((timeToMinutes(bookingEndTime) - timeToMinutes(bookingStartTime)) / 60) *
-                            (bookingCourt.price_per_hour || 150000)
-                        )
-                    )}
+                    {activeQuote ? formatCurrency(activeQuote.totalPrice) : "Đang tính giá..."}
                   </strong>
                 </div>
-                {bookingQuote && !bookingQuote.isAvailable && bookingQuote.conflictReason && (
+                {activeQuote && !activeQuote.isAvailable && activeQuote.conflictReason && (
                   <p className="text-[11px] font-bold text-red-600 pt-0.5">
-                    ⚠️ {bookingQuote.conflictReason}
+                    <AppIcon icon={AlertTriangle} /> {activeQuote.conflictReason}
                   </p>
                 )}
               </div>
 
-              {/* Thông báo: trả 30% hoặc 100% để khoá lịch, không cần chủ sân duyệt */}
-              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
-                <p className="font-bold">🔒 Thanh toán để khoá lịch ngay — không cần chủ sân xác nhận</p>
-                <p className="text-[11px] text-emerald-800 leading-relaxed">
-                  Trả trước <strong>30% (cọc giữ sân)</strong> hoặc <strong>100%</strong> là khung giờ
-                  được chốt ngay, phần còn lại (nếu cọc 30%) trả tại sân. Nếu chọn trả sau, hệ thống
-                  chỉ giữ chỗ <strong>10 phút</strong> rồi tự mở lại cho người khác.
+              {/* Ghi chú: khung giờ được thêm vào Giỏ đặt sân trước khi thanh toán */}
+              <div className="p-3.5 rounded-2xl bg-blue-50 border border-blue-200 text-xs text-blue-900 space-y-1">
+                <p className="font-bold"><AppIcon icon={ShoppingCart} /> Thêm vào giỏ để giữ nhiều khung giờ</p>
+                <p className="text-[11px] text-blue-800 leading-relaxed">
+                  Khung giờ sẽ nằm trong <strong>Giỏ đặt sân</strong> ở thanh trên cùng. Mở giỏ để chọn cọc 30%
+                  hoặc trả 100% và hoàn tất đặt sân.
                 </p>
-              </div>
-
-              {/* Chọn phương thức thanh toán sau khi giữ sân */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                  Phương thức thanh toán (S3-08 & S3-09):
-                </label>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setBookingPaymentChoice("VNPAY")}
-                    className={`p-2 rounded-xl border text-left font-bold transition cursor-pointer ${
-                      bookingPaymentChoice === "VNPAY"
-                        ? "border-blue-600 bg-blue-50 text-blue-800"
-                        : "border-gray-200 text-gray-600 hover:bg-gray-50"
-                    }`}
-                  >
-                    🏦 Cổng VNPay Sandbox
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBookingPaymentChoice("MOMO")}
-                    className={`p-2 rounded-xl border text-left font-bold transition cursor-pointer ${
-                      bookingPaymentChoice === "MOMO"
-                        ? "border-pink-600 bg-pink-50 text-pink-800"
-                        : "border-gray-200 text-gray-600 hover:bg-gray-50"
-                    }`}
-                  >
-                    👛 Ví MoMo Sandbox
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBookingPaymentChoice("VIETQR")}
-                    className={`p-2 rounded-xl border text-left font-bold transition cursor-pointer ${
-                      bookingPaymentChoice === "VIETQR"
-                        ? "border-emerald-600 bg-emerald-50 text-emerald-800"
-                        : "border-gray-200 text-gray-600 hover:bg-gray-50"
-                    }`}
-                  >
-                    📲 Mã VietQR Dự phòng
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBookingPaymentChoice("LATER")}
-                    className={`p-2 rounded-xl border text-left font-bold transition cursor-pointer ${
-                      bookingPaymentChoice === "LATER"
-                        ? "border-gray-900 bg-gray-100 text-gray-900"
-                        : "border-gray-200 text-gray-600 hover:bg-gray-50"
-                    }`}
-                  >
-                    ⏳ Giữ chỗ 10 phút, trả sau
-                  </button>
-                </div>
               </div>
 
               {isPastBookingSlot(bookingDate, bookingStartTime) && (
                 <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-800 text-xs flex items-center gap-2">
-                  <span>⏰</span>
+                  <span><AppIcon icon={Clock} /></span>
                   <span>
                     Khung giờ <strong>{bookingStartTime}</strong> ngày <strong>{bookingDate}</strong> đã ở trong quá khứ. Vui lòng chọn khung giờ trong tương lai.
                   </span>
@@ -1776,15 +1768,15 @@ export default function FacilityDetailPage() {
 
               {bookingErrorMsg && (
                 <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-xs">
-                  ⚠️ {bookingErrorMsg}
+                  <AppIcon icon={AlertTriangle} /> {bookingErrorMsg}
+                  {!user && (
+                    <Link to="/login" className="ml-1 font-bold underline hover:text-red-700">
+                      Đăng nhập ngay
+                    </Link>
+                  )}
                 </div>
               )}
 
-              {bookingSuccessMsg && (
-                <div className="p-3 bg-green-50 border border-green-200 rounded-xl text-green-700 text-xs font-semibold">
-                  ✓ {bookingSuccessMsg}
-                </div>
-              )}
             </div>
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-gray-100">
@@ -1796,60 +1788,24 @@ export default function FacilityDetailPage() {
                 Đóng
               </button>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={
-                    bookingSubmitting ||
-                    isPastBookingSlot(bookingDate, bookingStartTime) ||
-                    (bookingQuote ? !bookingQuote.isAvailable : false)
-                  }
-                  onClick={handleAddToBookingCart}
-                  className="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1"
-                >
-                  <span>🛒</span>
-                  <span>Thêm vào giỏ</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    bookingSubmitting ||
-                    isPastBookingSlot(bookingDate, bookingStartTime) ||
-                    (bookingQuote ? !bookingQuote.isAvailable : false)
-                  }
-                  onClick={handleConfirmBooking}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold bg-black text-white hover:bg-gray-800 transition shadow-md disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  {bookingSubmitting
-                    ? "Đang khóa & tạo đơn..."
-                    : isPastBookingSlot(bookingDate, bookingStartTime)
-                      ? "Khung giờ đã qua"
-                      : bookingPaymentChoice === "LATER"
-                        ? "Xác nhận đặt giữ chỗ"
-                        : `Đặt ngay (${bookingPaymentChoice})`}
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={
+                  isPastBookingSlot(bookingDate, bookingStartTime) ||
+                  (activeQuote ? !activeQuote.isAvailable : false)
+                }
+                onClick={(e) => handleAddToBookingCart(e.currentTarget)}
+                className="px-5 py-2.5 rounded-xl text-xs font-bold bg-black text-white hover:bg-gray-800 transition shadow-md disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-2"
+              >
+                <AppIcon icon={ShoppingCart} /> Thêm vào giỏ đặt sân
+              </button>
             </div>
           </div>
         </div>
       )}
 
       {/* MODAL 5: Cổng thanh toán Sandbox & Dự phòng VietQR */}
-      {activePaymentBooking && (
-        <PaymentSandboxModal
-          isOpen={Boolean(activePaymentBooking)}
-          bookingId={activePaymentBooking.bookingId}
-          courtName={activePaymentBooking.courtName}
-          facilityName={facility.name}
-          bookingDate={activePaymentBooking.bookingDate}
-          startTime={activePaymentBooking.startTime}
-          endTime={activePaymentBooking.endTime}
-          totalPrice={activePaymentBooking.totalPrice}
-          initialTab={activePaymentBooking.initialTab}
-          onClose={() => setActivePaymentBooking(null)}
-          onPaymentSuccess={() => {}}
-        />
-      )}
+
     </div>
   );
 }

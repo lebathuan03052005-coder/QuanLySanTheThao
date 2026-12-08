@@ -2,7 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router";
 import LoginPage from "./features/auth/LoginPage";
 import RegisterPage from "./features/auth/RegisterPage";
 import ForgotPasswordPage from "./features/auth/ForgotPasswordPage";
-import PlayerProfilePage from "./features/auth/PlayerProfilePage";
+import PlayerProfilePage from "./features/profile/PlayerProfilePage";
 import PlayerLayout from "./shared/layouts/PlayerLayout";
 import OwnerLayout from "./shared/layouts/OwnerLayout";
 import PlayerHomePage from "./features/home/PlayerHomePage";
@@ -17,8 +17,11 @@ import CourtSchedulePage from "./features/booking/CourtSchedulePage";
 import CustomerManagementPage from "./features/customers/CustomerManagementPage";
 import RevenueDashboardPage from "./features/analytics/RevenueDashboardPage";
 import OccupancyAnalyticsPage from "./features/analytics/OccupancyAnalyticsPage";
+import CustomerProfilePage from "./features/customers/CustomerProfilePage";
+import OwnerNotificationsPage from "./features/notifications/OwnerNotificationsPage";
 import { useAuthStore } from "./shared/stores/authStore";
 import NotificationToast from "./shared/components/NotificationToast";
+import HelpPages from "./features/support/HelpPages";
 
 function PlayerRouteGuard() {
   return <PlayerLayout />;
@@ -62,6 +65,12 @@ export default function App() {
           <Route path="matches/create" element={<MatchListPage openCreateOnLoad />} />
           <Route path="matches/:id" element={<MatchListPage />} />
           <Route path="news" element={<div className="p-8 text-center text-gray-500">Khu vực tin tức thể thao SportLink</div>} />
+          <Route path="faq" element={<HelpPages />} />
+          <Route path="rules" element={<HelpPages />} />
+          <Route path="cancellation" element={<HelpPages />} />
+          <Route path="reputation" element={<HelpPages />} />
+          <Route path="privacy" element={<HelpPages />} />
+          <Route path="terms" element={<HelpPages />} />
         </Route>
 
         {/* Route dành cho Owner / Chủ sân (Khớp với các mục trên Sidebar) */}
@@ -75,7 +84,10 @@ export default function App() {
           <Route path="sports" element={<SportManagementPage />} />
           <Route path="staff" element={<StaffManagementPage />} />
           <Route path="players" element={<CustomerManagementPage />} />
+          <Route path="players/:customerId" element={<CustomerProfilePage />} />
           <Route path="customers" element={<CustomerManagementPage />} />
+          <Route path="customers/:customerId" element={<CustomerProfilePage />} />
+          <Route path="notifications" element={<OwnerNotificationsPage />} />
           <Route
             path="tournaments"
             element={
@@ -116,7 +128,10 @@ export default function App() {
           <Route path="bookings" element={<CourtSchedulePage />} />
           <Route path="schedule" element={<CourtSchedulePage />} />
           <Route path="players" element={<CustomerManagementPage />} />
+          <Route path="players/:customerId" element={<CustomerProfilePage />} />
           <Route path="customers" element={<CustomerManagementPage />} />
+          <Route path="customers/:customerId" element={<CustomerProfilePage />} />
+          <Route path="notifications" element={<OwnerNotificationsPage />} />
           <Route path="*" element={<Navigate to="/staff/bookings" replace />} />
         </Route>
 

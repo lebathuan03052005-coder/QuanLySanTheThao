@@ -21,6 +21,7 @@ interface BookingCartState {
   setOpen: (open: boolean) => void;
   addItem: (item: Omit<BookingCartItem, 'cartItemId'>) => { added: boolean; message: string };
   removeItem: (cartItemId: string) => void;
+  removeItems: (cartItemIds: string[]) => void;
   clearCart: () => void;
 }
 
@@ -76,6 +77,11 @@ export const useBookingCartStore = create<BookingCartState>()(
       removeItem: (cartItemId) =>
         set((state) => ({
           items: state.items.filter((it) => it.cartItemId !== cartItemId),
+        })),
+
+      removeItems: (cartItemIds) =>
+        set((state) => ({
+          items: state.items.filter((it) => !cartItemIds.includes(it.cartItemId)),
         })),
 
       clearCart: () => set({ items: [] }),

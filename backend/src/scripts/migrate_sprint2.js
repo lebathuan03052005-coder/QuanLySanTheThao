@@ -527,6 +527,7 @@ export async function runSprint2Migration() {
         [creator_id] INT NOT NULL,
         [sport_id] INT NOT NULL,
         [court_id] INT NULL,
+        [facility_id] INT NULL,
         [team_id] INT NULL,
         [match_type] VARCHAR(20) NOT NULL DEFAULT 'FIND_PLAYER',
         [title] NVARCHAR(200) NULL,
@@ -637,6 +638,30 @@ export async function runSprint2Migration() {
         ALTER TABLE [dbo].[match_participants] ADD [join_status] VARCHAR(20) NOT NULL DEFAULT 'JOINED';
       IF COL_LENGTH('dbo.match_participants', 'join_note') IS NULL
         ALTER TABLE [dbo].[match_participants] ADD [join_note] NVARCHAR(300) NULL;
+    END
+
+    -- Hồ sơ cá nhân người chơi: giới tính, ngày sinh, địa chỉ, môn thể thao yêu thích
+    IF EXISTS (SELECT * FROM sys.tables WHERE name = 'users')
+    BEGIN
+      IF COL_LENGTH('dbo.users', 'gender') IS NULL
+      BEGIN
+        ALTER TABLE [dbo].[users] ADD [gender] VARCHAR(10) NULL;
+      END
+
+      IF COL_LENGTH('dbo.users', 'date_of_birth') IS NULL
+      BEGIN
+        ALTER TABLE [dbo].[users] ADD [date_of_birth] DATE NULL;
+      END
+
+      IF COL_LENGTH('dbo.users', 'address') IS NULL
+      BEGIN
+        ALTER TABLE [dbo].[users] ADD [address] NVARCHAR(255) NULL;
+      END
+
+      IF COL_LENGTH('dbo.users', 'favorite_sports') IS NULL
+      BEGIN
+        ALTER TABLE [dbo].[users] ADD [favorite_sports] NVARCHAR(255) NULL;
+      END
     END
   `);
 

@@ -5,6 +5,8 @@ import { getPublicFacilitiesApi } from "../facilities/facility.api";
 import { formatCurrency } from "../../shared/utils/format";
 import { getMediaUrl, getFirstMediaUrl } from "../../shared/utils/media";
 import SportLinkMap from "./SportLinkMap";
+import AppIcon from '../../shared/components/AppIcon';
+import { ArrowLeft, ArrowRight, Check, MapPin, X } from 'lucide-react';
 
 // Công thức Haversine tính khoảng cách đường chim bay giữa 2 tọa độ GPS (đơn vị: km)
 export function calculateDistanceKm(
@@ -263,7 +265,7 @@ function SportSelectDropdown({
               <span className="text-xs sm:text-sm">Tất cả môn thể thao</span>
             </div>
             {selectedSportId === "ALL" && (
-              <span className="text-xs font-black">✓</span>
+              <span className="text-xs font-black"><AppIcon icon={Check} /></span>
             )}
           </button>
 
@@ -299,7 +301,7 @@ function SportSelectDropdown({
                     </div>
                     <span className="text-xs sm:text-sm">{sport.name}</span>
                   </div>
-                  {isSelected && <span className="text-xs font-black">✓</span>}
+                  {isSelected && <span className="text-xs font-black"><AppIcon icon={Check} /></span>}
                 </button>
               );
             })}
@@ -631,7 +633,7 @@ export default function PlayerHomePage() {
     }
   }
 
-  // ── Chọn cơ sở từ cột trái → map sẽ fly đến vị trí đó ────────────────────
+  // ── Chọn cơ sở từ cột trái <AppIcon icon={ArrowRight} /> map sẽ fly đến vị trí đó ────────────────────
   function handleSelectFacility(fac: FacilitySeed) {
     setSelectedFacilityId(fac.facility_id);
   }
@@ -724,7 +726,7 @@ export default function PlayerHomePage() {
                   onClick={() => setKeyword("")}
                   className="text-gray-400 hover:text-gray-600 text-xs p-1"
                 >
-                  ✕
+                  <AppIcon icon={X} />
                 </button>
               )}
             </div>
@@ -919,14 +921,14 @@ export default function PlayerHomePage() {
                                 }}
                                 className="px-2.5 py-1 rounded-lg border border-gray-300 text-[11px] font-bold text-gray-700 hover:bg-gray-100 transition"
                               >
-                                📍 Định vị
+                                <AppIcon icon={MapPin} /> Định vị
                               </button>
                               <Link
                                 to={`/facilities/${fac.facility_id}`}
                                 onClick={(e) => e.stopPropagation()}
                                 className="px-2.5 py-1 rounded-lg bg-black hover:bg-gray-800 text-white text-[11px] font-bold transition shadow-xs"
                               >
-                                Chi tiết →
+                                Chi tiết <AppIcon icon={ArrowRight} />
                               </Link>
                             </div>
                           </div>
@@ -952,7 +954,7 @@ export default function PlayerHomePage() {
                         }
                         className="px-2.5 py-1 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition"
                       >
-                        ← Trước
+                        <AppIcon icon={ArrowLeft} /> Trước
                       </button>
                       {Array.from({ length: totalPages }, (_, i) => i + 1).map(
                         (page) => (
@@ -978,7 +980,7 @@ export default function PlayerHomePage() {
                         }
                         className="px-2.5 py-1 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition"
                       >
-                        Sau →
+                        Sau <AppIcon icon={ArrowRight} />
                       </button>
                     </div>
                   </div>
@@ -1022,7 +1024,7 @@ export default function PlayerHomePage() {
               to="/courts"
               className="text-blue-600 hover:underline font-semibold"
             >
-              Xem tất cả sân →
+              Xem tất cả sân <AppIcon icon={ArrowRight} />
             </Link>
           </div>
         </div>

@@ -169,9 +169,14 @@ export async function getCustomerHistory(user, customerId) {
     .request()
     .input('customerId', customerId)
     .query(`
-      SELECT customer_id, user_id, full_name, phone, email, status, reputation_score, notes, created_at
-      FROM customers
-      WHERE customer_id = @customerId
+      SELECT
+        c.customer_id, c.user_id, c.full_name, c.phone, c.email, c.status, c.reputation_score, c.notes, c.created_at,
+        u.avatar_url, u.gender,
+        CONVERT(VARCHAR(10), u.date_of_birth, 23) AS date_of_birth,
+        u.address, u.favorite_sports
+      FROM customers c
+      LEFT JOIN users u ON u.user_id = c.user_id
+      WHERE c.customer_id = @customerId
     `);
 
   const customer = custRes.recordset[0];
@@ -288,7 +293,14 @@ export async function getCustomerHistory(user, customerId) {
       email: customer.email || '',
       status: (customer.status || 'ACTIVE').toUpperCase(),
       reputationScore: Number(customer.reputation_score ?? 5.0),
-      avatarUrl: null,
+      avatarUrl: customer.avatar_url || null,
+      gender: customer.gender || null,
+      dateOfBirth: customer.date_of_birth || null,
+      address: customer.address || null,
+      favoriteSports: (customer.favorite_sports || '')
+        .split(',')
+        .map((v) => Number(String(v).trim()))
+        .filter((v) => Number.isFinite(v) && v > 0),
       createdAt: customer.created_at,
       totalBookings,
       completedBookings,
