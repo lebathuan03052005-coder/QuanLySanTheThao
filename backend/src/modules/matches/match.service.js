@@ -9,6 +9,7 @@ import {
 } from '../notifications/notification.service.js';
 import {
   BLOCKING_BOOKING_CONDITION,
+  HOLD_DURATION_MINUTES,
   calculateDynamicPrice,
   cancelBookingWithRefund,
   expireStaleHolds,
@@ -124,6 +125,12 @@ export async function ensureMatchSchema(poolOrNull = null) {
         END
       END
 
+      IF EXISTS (SELECT * FROM sys.tables WHERE name = 'transactions')
+      BEGIN
+        IF COL_LENGTH('dbo.transactions', 'match_id') IS NULL
+          ALTER TABLE [dbo].[transactions] ADD [match_id] INT NULL;
+      END
+
       IF EXISTS (SELECT * FROM sys.tables WHERE name = 'match_participants')
       BEGIN
         IF COL_LENGTH('dbo.match_participants', 'role') IS NULL
@@ -150,6 +157,42 @@ function extractLocalClock(dt) {
   const h = String(dt.getHours()).padStart(2, '0');
   const m = String(dt.getMinutes()).padStart(2, '0');
   return `${h}:${m}`;
+}
+
+/**
+ * Thời điểm bắt đầu kèo theo giờ tường địa phương. Trả về null nếu thiếu dữ liệu.
+ */
+function getMatchStartAt(match) {
+  const clock =
+    match.start_clock ||
+    (match.start_time ? extractLocalClock(new Date(match.start_time)) : null);
+  const dateStr = match.booking_date
+    ? formatDateStr(match.booking_date)
+    : match.start_time
+      ? formatDateStr(new Date(match.start_time))
+      : null;
+  if (!clock || !dateStr) return null;
+  const dt = new Date(`${dateStr}T${clock}:00`);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
+/**
+ * Số phút còn lại tới giờ bắt đầu kèo (âm nếu đã qua giờ).
+ */
+function minutesUntilMatchStart(match) {
+  const startAt = getMatchStartAt(match);
+  return startAt ? (startAt.getTime() - Date.now()) / 60000 : null;
+}
+
+/**
+ * Chuyển mốc thời gian (Date của mssql hoặc chuỗi ISO) về chuỗi giờ tường địa phương
+ * dạng "YYYY-MM-DDTHH:mm:00". Tránh việc Frontend cắt chuỗi ISO (UTC) làm lệch ngày/giờ.
+ */
+function toLocalWallClock(val) {
+  if (!val) return null;
+  const dt = val instanceof Date ? val : new Date(val);
+  if (Number.isNaN(dt.getTime())) return null;
+  return `${formatDateStr(dt)}T${formatTimeStr(dt)}:00`;
 }
 
 /**
@@ -183,9 +226,9 @@ export async function expireStaleMatchHolds(poolOrNull = null, filter = {}) {
     bookingDate: filter.bookingDate,
   });
 
-  // Bước 2: Đồng bộ các kèo vẫn đang OPEN nhưng đơn giữ sân đã EXPIRED hoặc trận đấu đã qua giờ kết thúc
+  // Bước 2: Đồng bộ các kèo vẫn đang OPEN/FULL nhưng đơn giữ sân đã EXPIRED hoặc trận đấu đã qua giờ kết thúc
   const req = pool.request();
-  let matchWhere = `UPPER(ISNULL(m.status, 'OPEN')) = 'OPEN'`;
+  let matchWhere = `UPPER(ISNULL(m.status, 'OPEN')) IN ('OPEN', 'FULL')`;
   if (hasVal(filter.matchId)) {
     req.input('matchId', sql.Int, Number(filter.matchId));
     matchWhere += ' AND m.match_id = @matchId';
@@ -231,18 +274,18 @@ export async function expireStaleMatchHolds(poolOrNull = null, filter = {}) {
         `);
     }
 
-    const upd = await pool
-      .request()
-      .input('mid', sql.Int, row.match_id)
-      .query(`
-        UPDATE matches
-        SET status = 'EXPIRED',
-            expired_at = GETDATE(),
-            cancel_reason = COALESCE(cancel_reason, N'Kèo tự động đóng và giải phóng sân do hết hạn giữ chỗ mà chưa đủ người'),
-            updated_at = GETDATE()
-        OUTPUT INSERTED.match_id
-        WHERE match_id = @mid AND UPPER(ISNULL(status, 'OPEN')) = 'OPEN'
-      `);
+      const upd = await pool
+        .request()
+        .input('mid', sql.Int, row.match_id)
+        .query(`
+          UPDATE matches
+          SET status = 'EXPIRED',
+              expired_at = GETDATE(),
+              cancel_reason = COALESCE(cancel_reason, N'Kèo tự động đóng và giải phóng sân do hết hạn giữ chỗ / quá hạn đặt cọc'),
+              updated_at = GETDATE()
+          OUTPUT INSERTED.match_id
+          WHERE match_id = @mid AND UPPER(ISNULL(status, 'OPEN')) IN ('OPEN', 'FULL')
+        `);
 
     if (upd.recordset.length > 0) {
       expiredMatches.push({
@@ -532,8 +575,8 @@ function mapMatchRecord(row, participants = [], viewerUserId = null) {
     bookingDate,
     startClock,
     endClock,
-    matchDate: row.matchDate,
-    endTime: row.endTime,
+    matchDate: toLocalWallClock(row.matchDate),
+    endTime: toLocalWallClock(row.endTime),
     slots,
     maxPlayers,
     currentPlayers,
@@ -1464,6 +1507,12 @@ export async function joinMatch(matchId, userId, options = {}) {
         throw new AppError('Trận đấu này không còn mở nhận người chơi.', 400);
       }
 
+      // Không cho tham gia kèo đã qua giờ bắt đầu
+      const minutesToStart = minutesUntilMatchStart(match);
+      if (minutesToStart != null && minutesToStart <= 0) {
+        throw new AppError('Kèo đấu đã qua giờ bắt đầu, bạn không thể tham gia.', 400);
+      }
+
       const existingRes = await new sql.Request(transaction)
         .input('matchId', sql.Int, cleanMatchId)
         .input('userId', sql.Int, cleanUserId)
@@ -1486,6 +1535,43 @@ export async function joinMatch(matchId, userId, options = {}) {
 
       if (remainingSlots <= 0) {
         throw new AppError('Trận đấu đã đủ số lượng người chơi.', 409);
+      }
+
+      // Kiểm tra trùng khung giờ với kèo khác mà người chơi đã tham gia (OPEN/FULL/CONFIRMED)
+      const matchDateStr = formatDateStr(match.booking_date || match.start_time);
+      const matchStartClock = match.start_clock || extractLocalClock(new Date(match.start_time));
+      const matchEndClock = match.end_clock || extractLocalClock(new Date(match.end_time));
+      const overlapMatchRes = await new sql.Request(transaction)
+        .input('uid', sql.Int, cleanUserId)
+        .input('mid', sql.Int, cleanMatchId)
+        .input('mDate', sql.VarChar(10), matchDateStr)
+        .input('sClock', sql.VarChar(8), matchStartClock)
+        .input('eClock', sql.VarChar(8), matchEndClock)
+        .query(`
+          SELECT TOP 1 m2.match_id, m2.title, m2.start_clock, m2.end_clock
+          FROM matches m2
+          WHERE m2.match_id <> @mid
+            AND UPPER(ISNULL(m2.status, 'OPEN')) IN ('OPEN', 'FULL', 'CONFIRMED')
+            AND COALESCE(CONVERT(VARCHAR(10), m2.booking_date, 120), CONVERT(VARCHAR(10), m2.start_time, 120)) = @mDate
+            AND ISNULL(m2.start_clock, CONVERT(VARCHAR(5), m2.start_time, 108)) < @eClock
+            AND ISNULL(m2.end_clock, CONVERT(VARCHAR(5), m2.end_time, 108)) > @sClock
+            AND (
+              m2.creator_id = @uid
+              OR EXISTS (
+                SELECT 1 FROM match_participants mp2
+                WHERE mp2.match_id = m2.match_id
+                  AND mp2.user_id = @uid
+                  AND ISNULL(mp2.join_status, 'JOINED') <> 'LEFT'
+              )
+            )
+        `);
+
+      if (overlapMatchRes.recordset.length > 0) {
+        const conflict = overlapMatchRes.recordset[0];
+        throw new AppError(
+          `Bạn đã tham gia kèo #M-${conflict.match_id} (${conflict.start_clock || ''}-${conflict.end_clock || ''}) bị trùng khung giờ trong ngày ${matchDateStr}.`,
+          409
+        );
       }
 
       const isFindOpponent = String(match.match_type || '').toUpperCase() === 'FIND_OPPONENT';
@@ -1521,9 +1607,12 @@ export async function joinMatch(matchId, userId, options = {}) {
             ? `Đăng ký ${slotsToJoin} suất`
             : null;
 
+      // Giá 50_50 của kèo tìm đối thủ là giá cho cả đội, các trường hợp khác là giá 1 người.
+      const isTeamPrice =
+        isFindOpponent && String(match.cost_split_type || '').toUpperCase() === '50_50';
       const amountToPay =
         match.estimated_cost_per_person != null
-          ? Number(match.estimated_cost_per_person) * (isFindOpponent ? 1 : slotsToJoin)
+          ? Number(match.estimated_cost_per_person) * (isTeamPrice ? 1 : slotsToJoin)
           : null;
 
       let participantRecord;
@@ -1581,18 +1670,16 @@ export async function joinMatch(matchId, userId, options = {}) {
         .input('currentPlayers', sql.Int, nextPlayers)
         .input('status', sql.VarChar(20), nextStatus)
         .input('oppTeam', sql.NVarChar(120), opponentName)
-        .input('isFull', sql.Bit, isNowFull ? 1 : 0)
         .query(`
           UPDATE matches
           SET current_players = @currentPlayers,
               status = @status,
               opponent_team_name = COALESCE(@oppTeam, opponent_team_name),
-              confirmed_at = CASE WHEN @isFull = 1 THEN GETDATE() ELSE confirmed_at END,
               updated_at = GETDATE()
           WHERE match_id = @matchId
         `);
 
-      // [S4-05 / TC03] Khi kèo vừa ĐỦ NGƯỜI -> Tự động xác nhận đơn giữ sân (HOLD -> CONFIRMED)!
+      // [S4-05] Khi kèo vừa ĐỦ NGƯỜI -> Tự động xếp sân & giữ chỗ HOLD (chờ chủ kèo thanh toán cọc như đặt sân thông thường)
       let confirmedBooking = null;
       if (isNowFull) {
         const bkRes = await new sql.Request(transaction)
@@ -1615,18 +1702,19 @@ export async function joinMatch(matchId, userId, options = {}) {
 
           if (!holdValid) {
             throw new AppError(
-              'Thời gian giữ sân của kèo vừa hết hạn. Không thể chốt xác nhận sân.',
+              'Thời gian giữ sân của kèo vừa hết hạn. Không thể xếp lịch sân.',
               409
             );
           }
 
-          if (bkStatus !== 'CONFIRMED') {
+          if (bkStatus === 'HOLD') {
             const updBk = await new sql.Request(transaction)
               .input('bid', sql.Int, linkedBk.booking_id)
+              .input('payHoldMin', sql.Int, HOLD_DURATION_MINUTES)
               .query(`
                 UPDATE bookings
-                SET status = 'CONFIRMED',
-                    hold_expires_at = NULL,
+                SET status = 'HOLD',
+                    hold_expires_at = DATEADD(MINUTE, @payHoldMin, GETDATE()),
                     updated_at = GETDATE()
                 OUTPUT INSERTED.booking_id, INSERTED.court_id, INSERTED.booking_date,
                        INSERTED.start_time, INSERTED.end_time, INSERTED.status
@@ -1637,7 +1725,7 @@ export async function joinMatch(matchId, userId, options = {}) {
             confirmedBooking = linkedBk;
           }
         } else if (!hasVal(match.court_id) && hasVal(match.facility_id)) {
-          // Chế độ thực tế: Chủ kèo chỉ chọn Cơ sở (VD: Cụm sân Hiệp Phú) -> khi vừa ĐỦ NGƯỜI, tự động xếp 1 sân trống trong cơ sở đó & xác nhận đặt sân!
+          // Chủ kèo chỉ chọn Cơ sở -> khi vừa ĐỦ NGƯỜI, tự động xếp 1 sân trống trong cơ sở đó ở trạng thái HOLD chờ đặt cọc!
           const bDateStr = formatDateStr(match.booking_date || match.start_time);
           const sClock = match.start_clock || extractLocalClock(new Date(match.start_time));
           const eClock = match.end_clock || extractLocalClock(new Date(match.end_time));
@@ -1672,9 +1760,22 @@ export async function joinMatch(matchId, userId, options = {}) {
           if (autoCourt) {
             let totalCourtCost = 200000;
             try {
-              const priceInfo = await calculateDynamicPrice(autoCourt.court_id, bDateStr, sClock, eClock);
-              if (priceInfo && Number(priceInfo.totalPrice) > 0) {
-                totalCourtCost = Number(priceInfo.totalPrice);
+              const pricesRes = await new sql.Request(transaction)
+                .input('cid', sql.Int, autoCourt.court_id)
+                .query('SELECT day_type, start_time, end_time, price FROM court_prices WHERE court_id = @cid');
+              const rules =
+                pricesRes.recordset.length > 0
+                  ? pricesRes.recordset
+                  : [{ day_type: 'WEEKDAY', start_time: '06:00', end_time: '23:00', price: 200000 }];
+              const calcCost = calculateDynamicPrice(
+                rules,
+                bDateStr,
+                sClock,
+                eClock,
+                isVietnameseHoliday(bDateStr)
+              );
+              if (Number(calcCost) > 0) {
+                totalCourtCost = Number(calcCost);
               }
             } catch {
               totalCourtCost = 200000;
@@ -1710,6 +1811,7 @@ export async function joinMatch(matchId, userId, options = {}) {
               .input('startTime', sql.VarChar(8), `${sClock}:00`)
               .input('endTime', sql.VarChar(8), `${eClock}:00`)
               .input('totalPrice', sql.Decimal(18, 2), totalCourtCost)
+              .input('payHoldMin', sql.Int, HOLD_DURATION_MINUTES)
               .query(`
                 INSERT INTO bookings (
                   court_id, user_id, match_id, booking_date, start_time, end_time,
@@ -1720,8 +1822,8 @@ export async function joinMatch(matchId, userId, options = {}) {
                        INSERTED.start_time, INSERTED.end_time, INSERTED.status
                 VALUES (
                   @courtId, @userId, @matchId, @bookingDate, @startTime, @endTime,
-                  @totalPrice, 0, 'CONFIRMED', 'UNPAID',
-                  NULL, GETDATE(), GETDATE()
+                  @totalPrice, 0, 'HOLD', 'UNPAID',
+                  DATEADD(MINUTE, @payHoldMin, GETDATE()), GETDATE(), GETDATE()
                 )
               `);
 
@@ -1799,12 +1901,27 @@ export async function joinMatch(matchId, userId, options = {}) {
     );
 
     const courtConfirmNote = confirmedBooking
-      ? ` Đơn đặt sân #SPL-${confirmedBooking.booking_id} tại "${
-          match.court_name || 'Sân thể thao'
-        }" (${formatDateStr(confirmedBooking.booking_date)} ${formatTimeStr(
+      ? ` Hệ thống đã xếp sân "${match.court_name || 'Sân thể thao'}" (Đơn #SPL-${
+          confirmedBooking.booking_id
+        } — ${formatDateStr(confirmedBooking.booking_date)} ${formatTimeStr(
           confirmedBooking.start_time
-        )}-${formatTimeStr(confirmedBooking.end_time)}) đã tự động chuyển sang ĐÃ XÁC NHẬN!`
-      : ' Hãy chuẩn bị ra sân đúng giờ nhé!';
+        )}-${formatTimeStr(
+          confirmedBooking.end_time
+        )}). Chủ kèo vui lòng thanh toán cọc trong ${HOLD_DURATION_MINUTES} phút tại Lịch đặt sân để chốt lịch chính thức!`
+      : ' Kèo đã đủ người nhưng hiện chưa xếp được sân trống. Chủ kèo vui lòng chọn sân và đặt cọc trong Lịch đặt sân để chốt lịch!';
+
+    // Không tìm được sân trống để tự xếp -> nhắc chủ kèo chọn sân & đặt cọc thủ công
+    if (!confirmedBooking && match.creator_id) {
+      await createNotificationSafe(pool, {
+        userId: Number(match.creator_id),
+        type: 'MATCH',
+        link: `/matches?matchId=${cleanMatchId}`,
+        title: `Kèo #M-${cleanMatchId} đã đủ người — chưa xếp được sân`,
+        content: `Hiện không còn sân trống phù hợp cho khung ${formatTimeStr(
+          match.start_time
+        )} - ${formatTimeStr(match.end_time)}. Vui lòng chọn sân khác và thanh toán cọc để chốt lịch.`,
+      });
+    }
 
     await createNotificationsForUsers(pool, memberIds, {
       type: 'MATCH',
@@ -1812,6 +1929,18 @@ export async function joinMatch(matchId, userId, options = {}) {
       title: `Kèo đấu #M-${cleanMatchId} đã đủ quân!`,
       content: `Kèo ${sportLabel} đã đủ ${maxPlayers}/${maxPlayers} thành viên.${courtConfirmNote}`,
     });
+
+    if (confirmedBooking && match.creator_id) {
+      await createNotificationSafe(pool, {
+        userId: Number(match.creator_id),
+        type: 'BOOKING',
+        link: `/bookings`,
+        title: `💳 Thanh toán cọc giữ sân #SPL-${confirmedBooking.booking_id} (Kèo #M-${cleanMatchId})`,
+        content: `Kèo #M-${cleanMatchId} đã đủ quân và được xếp sân "${
+          match.court_name || 'Sân thể thao'
+        }". Vui lòng thanh toán cọc (30% hoặc 100%) trong vòng ${HOLD_DURATION_MINUTES} phút để chốt sân.`,
+      });
+    }
 
     if (confirmedBooking && hasVal(confirmedBooking.court_id)) {
       const mgmtIds = await getCourtManagementRecipientIds(pool, confirmedBooking.court_id);
@@ -1824,14 +1953,14 @@ export async function joinMatch(matchId, userId, options = {}) {
         await createNotificationsForUsers(pool, cleanMgmtIds, {
           type: 'BOOKING',
           link: `/owner/bookings?bookingId=${confirmedBooking.booking_id}&date=${bDateStr}`,
-          title: `🏟️ Kèo #M-${cleanMatchId} đã đủ người — Xác nhận sân #SPL-${confirmedBooking.booking_id}`,
+          title: `⏳ Kèo #M-${cleanMatchId} đã đủ người — Chờ đặt cọc #SPL-${confirmedBooking.booking_id}`,
           content: `Kèo ${sportLabel} tại sân "${match.court_name}" (${bDateStr} ${formatTimeStr(
             confirmedBooking.start_time
           )}-${formatTimeStr(
             confirmedBooking.end_time
-          )}) đã gom đủ ${maxPlayers}/${maxPlayers} người. Đơn giữ sân #SPL-${
+          )}) đã gom đủ ${maxPlayers}/${maxPlayers} người. Đơn #SPL-${
             confirmedBooking.booking_id
-          } đã tự động chuyển sang ĐÃ XÁC NHẬN.`,
+          } đang giữ chỗ chờ chủ kèo thanh toán cọc.`,
         });
       }
     }
@@ -1842,61 +1971,438 @@ export async function joinMatch(matchId, userId, options = {}) {
     ...joinOutcome.participant,
     match: updatedMatch,
     autoConfirmedBookingId: confirmedBooking?.booking_id || null,
+    autoConfirmedBookingStatus: confirmedBooking?.status || null,
   };
 }
 
 /**
- * Người chơi rời khỏi kèo đấu khi kèo đang ở trạng thái OPEN.
+ * Người chơi rời khỏi kèo đấu.
+ * - Kèo còn OPEN: rời tự do.
+ * - Kèo đã đủ người / đã chốt sân (FULL, CONFIRMED): được rời, nhưng nếu rời trong
+ *   vòng 90 phút trước giờ bắt đầu thì phải trả 50% giá trị suất chơi của mình.
+ *   Suất trống được mở lại để người khác tham gia.
  */
+export const LATE_LEAVE_WINDOW_MINUTES = 90;
+export const LATE_LEAVE_FEE_RATE = 0.5;
+
 export async function leaveMatch(matchId, userId) {
   const cleanMatchId = Number(matchId);
   const cleanUserId = Number(userId);
   const pool = await getPool();
   await ensureMatchSchema(pool);
 
-  const matchRes = await pool
-    .request()
-    .input('mid', sql.Int, cleanMatchId)
-    .query('SELECT * FROM matches WHERE match_id = @mid');
-  const match = matchRes.recordset[0];
-  if (!match) {
-    throw new AppError('Không tìm thấy trận đấu.', 404);
-  }
-  if (Number(match.creator_id) === cleanUserId) {
-    throw new AppError('Chủ kèo không thể rời kèo. Bạn có thể chọn "Hủy kèo đấu" để giải phóng sân.', 400);
-  }
-  if (String(match.status || 'OPEN').toUpperCase() !== 'OPEN') {
-    throw new AppError('Chỉ có thể rời kèo khi kèo đang ở trạng thái Đang mở (chưa chốt đủ quân).', 400);
+  let outcome = null;
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin(sql.ISOLATION_LEVEL.READ_COMMITTED);
+
+  try {
+    const matchRes = await new sql.Request(transaction)
+      .input('mid', sql.Int, cleanMatchId)
+      .query('SELECT * FROM matches WITH (UPDLOCK, HOLDLOCK) WHERE match_id = @mid');
+    const match = matchRes.recordset[0];
+    if (!match) {
+      throw new AppError('Không tìm thấy trận đấu.', 404);
+    }
+    if (Number(match.creator_id) === cleanUserId) {
+      throw new AppError('Chủ kèo không thể rời kèo. Bạn có thể chọn "Hủy kèo đấu" để giải phóng sân.', 400);
+    }
+
+    const curStatus = String(match.status || 'OPEN').toUpperCase();
+    if (!['OPEN', 'FULL', 'CONFIRMED'].includes(curStatus)) {
+      throw new AppError('Kèo đấu này không còn nhận thao tác rời kèo.', 400);
+    }
+
+    const partRes = await new sql.Request(transaction)
+      .input('mid', sql.Int, cleanMatchId)
+      .input('uid', sql.Int, cleanUserId)
+      .query(`
+        SELECT participant_id, ISNULL(slots_count, 1) AS slots_count, amount_to_pay, role
+        FROM match_participants WITH (UPDLOCK, HOLDLOCK)
+        WHERE match_id = @mid AND user_id = @uid AND ISNULL(join_status, 'JOINED') <> 'LEFT'
+      `);
+    const part = partRes.recordset[0];
+    if (!part) {
+      throw new AppError('Bạn chưa tham gia kèo đấu này.', 400);
+    }
+
+    // Thời điểm bắt đầu trận (giờ tường địa phương)
+    const startClock =
+      match.start_clock ||
+      (match.start_time ? extractLocalClock(new Date(match.start_time)) : '18:00');
+    const startDateStr = match.booking_date
+      ? formatDateStr(match.booking_date)
+      : match.start_time
+        ? formatDateStr(new Date(match.start_time))
+        : null;
+    const minutesUntilStart = minutesUntilMatchStart(match);
+
+    if (minutesUntilStart != null && minutesUntilStart <= 0) {
+      throw new AppError('Trận đấu đã bắt đầu, bạn không thể rời kèo.', 400);
+    }
+
+    const slotsCount = Math.max(1, Number(part.slots_count || 1));
+    // Giá 1 suất của 1 người = giá chia đều cho 1 người chơi (không phải tổng tiền sân).
+    const isOpponentCaptain = String(part.role || '').toUpperCase() === 'OPPONENT_CAPTAIN';
+    const perPersonValue =
+      match.estimated_cost_per_person != null && Number(match.estimated_cost_per_person) > 0
+        ? Number(match.estimated_cost_per_person)
+        : part.amount_to_pay != null && Number(part.amount_to_pay) > 0
+          ? isOpponentCaptain
+            ? Number(part.amount_to_pay)
+            : Number(part.amount_to_pay) / slotsCount
+          : match.total_court_cost != null && Number(match.max_players) > 0
+            ? Number(match.total_court_cost) / Number(match.max_players)
+            : 0;
+
+    const isLateLeave =
+      (curStatus === 'FULL' || curStatus === 'CONFIRMED') &&
+      minutesUntilStart != null &&
+      minutesUntilStart <= LATE_LEAVE_WINDOW_MINUTES;
+    // Mỗi suất là 1 người: phí = 50% giá 1 suất × số suất người này giữ.
+    const leaveFee = isLateLeave
+      ? Math.round(perPersonValue * slotsCount * LATE_LEAVE_FEE_RATE)
+      : 0;
+
+    const nextPlayers = Math.max(
+      1,
+      Number(match.current_players || 1) - slotsCount
+    );
+
+    await new sql.Request(transaction)
+      .input('pid', sql.Int, part.participant_id)
+      .query("UPDATE match_participants SET join_status = 'LEFT' WHERE participant_id = @pid");
+
+    // Kèo đã chốt mà có người rời -> mở lại suất trống để người khác tham gia.
+    // Chỉ đổi FULL/CONFIRMED sang OPEN, không ghi đè trạng thái CANCELLED/EXPIRED.
+    await new sql.Request(transaction)
+      .input('mid', sql.Int, cleanMatchId)
+      .input('cur', sql.Int, nextPlayers)
+      .query(`
+        UPDATE matches
+        SET current_players = @cur,
+            status = CASE
+              WHEN UPPER(ISNULL(status, 'OPEN')) IN ('FULL', 'CONFIRMED') THEN 'OPEN'
+              ELSE status
+            END,
+            updated_at = GETDATE()
+        WHERE match_id = @mid
+      `);
+
+    let feeTransaction = null;
+    if (leaveFee > 0) {
+      // Khoản phí này là nợ riêng của người chơi với chủ kèo, KHÔNG gắn vào đơn sân
+      // (booking_id = NULL) để không lẫn vào biên lai của chủ kèo.
+      const orderCode = `PEN-M${cleanMatchId}-U${cleanUserId}-${Date.now()}`;
+      const feeRes = await new sql.Request(transaction)
+        .input('matchId', sql.Int, cleanMatchId)
+        .input('userId', sql.Int, cleanUserId)
+        .input('amount', sql.Decimal(18, 2), leaveFee)
+        .input('orderCode', sql.VarChar(100), orderCode)
+        .input(
+          'note',
+          sql.NVarChar(500),
+          `Phí hủy suất sát giờ kèo #M-${cleanMatchId} — ${match.court_name || 'Sân thể thao'} (${startDateStr || ''} ${startClock}): 50% × ${slotsCount} suất × ${Math.round(perPersonValue).toLocaleString(
+            'vi-VN'
+          )}đ/người`
+        )
+        .query(`
+          INSERT INTO transactions (
+            booking_id, match_id, user_id, amount, transaction_type, payment_method,
+            status, order_code, note, created_at, updated_at
+          )
+          OUTPUT INSERTED.*
+          VALUES (
+            NULL, @matchId, @userId, @amount, 'PENALTY', 'VNPAY',
+            'PENDING', @orderCode, @note, GETDATE(), GETDATE()
+          )
+        `);
+      feeTransaction = feeRes.recordset[0];
+    }
+
+    await transaction.commit();
+    outcome = { match, nextPlayers, leaveFee, minutesUntilStart, feeTransaction };
+  } catch (err) {
+    try {
+      await transaction.rollback();
+    } catch {
+      // ignore
+    }
+    throw err;
   }
 
-  const partRes = await pool
+  const { match, nextPlayers, leaveFee, minutesUntilStart, feeTransaction } = outcome;
+
+  // Thông báo cho người rời kèo
+  await createNotificationSafe(pool, {
+    userId: cleanUserId,
+    type: 'MATCH',
+    link: `/matches?matchId=${cleanMatchId}`,
+    title: leaveFee > 0
+      ? `⚠️ Rời kèo #M-${cleanMatchId} sát giờ — cần thanh toán ${leaveFee.toLocaleString('vi-VN')}đ`
+      : `Đã rời kèo #M-${cleanMatchId}`,
+    content:
+      leaveFee > 0
+        ? `Bạn đã rời kèo sát giờ (còn ${Math.max(
+            0,
+            Math.round(minutesUntilStart)
+          )} phút). Theo quy định, bạn cần thanh toán 50% giá 1 suất của 1 người: ${leaveFee.toLocaleString(
+            'vi-VN'
+          )}đ cho chủ kèo. Vào mục "Lịch đặt sân" → "Phí hủy suất sát giờ" để thanh toán.`
+        : `Bạn đã rời khỏi kèo đấu. Suất trống đã được mở lại cho người chơi khác.`,
+  });
+
+  // Thông báo cho chủ kèo
+  if (match.creator_id) {
+    await createNotificationSafe(pool, {
+      userId: Number(match.creator_id),
+      type: 'MATCH',
+      link: `/matches?matchId=${cleanMatchId}`,
+      title: leaveFee > 0
+        ? `Thành viên rời kèo #M-${cleanMatchId} sát giờ — phí 50%`
+        : `Thành viên rời kèo #M-${cleanMatchId}`,
+      content: `Một thành viên đã rời kèo (${nextPlayers}/${Number(
+        match.max_players || 2
+      )} người).${
+        leaveFee > 0
+          ? ` Người này rời sát giờ nên phải trả 50% giá trị suất chơi: ${leaveFee.toLocaleString(
+              'vi-VN'
+            )}đ.`
+          : ''
+      } Suất trống đã được mở lại trên bảng tin.`,
+    });
+  }
+
+  const updatedMatch = await getMatchById(cleanMatchId, { id: cleanUserId });
+  return {
+    ...updatedMatch,
+    leaveFee,
+    leaveFeeTransactionId: feeTransaction?.transaction_id || null,
+    minutesUntilStart: minutesUntilStart != null ? Math.round(minutesUntilStart) : null,
+  };
+}
+
+function mapPenaltyRow(row) {
+  return {
+    transaction_id: row.transaction_id,
+    match_id: row.match_id,
+    amount: Number(row.amount || 0),
+    status: row.status,
+    payment_method: row.payment_method,
+    order_code: row.order_code,
+    note: row.note,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    match_status: row.match_status,
+    booking_date: row.booking_date ? formatDateStr(row.booking_date) : null,
+    start_clock: row.start_clock,
+    end_clock: row.end_clock,
+    court_name: row.court_name,
+    sport_name: row.sport_name,
+    host_id: row.host_id,
+    host_name: row.host_name,
+    host_phone: row.host_phone,
+  };
+}
+
+const PENALTY_SELECT = `
+  SELECT t.transaction_id, t.match_id, t.amount, t.status, t.payment_method,
+         t.order_code, t.note, t.created_at, t.updated_at,
+         m.status AS match_status, m.booking_date, m.start_clock, m.end_clock,
+         c.court_name, s.sport_name,
+         m.creator_id AS host_id, u.full_name AS host_name, u.phone AS host_phone
+  FROM transactions t
+  LEFT JOIN matches m ON t.match_id = m.match_id
+  LEFT JOIN courts c ON m.court_id = c.court_id
+  LEFT JOIN sports s ON m.sport_id = s.sport_id
+  LEFT JOIN users u ON m.creator_id = u.user_id
+`;
+
+/**
+ * Danh sách phí hủy suất sát giờ (PENALTY) của người chơi, kèm kèo và chủ kèo liên quan.
+ */
+export async function getMyPenalties(userId) {
+  const cleanUserId = Number(userId);
+  const pool = await getPool();
+  await ensureMatchSchema(pool);
+
+  const res = await pool
     .request()
-    .input('mid', sql.Int, cleanMatchId)
     .input('uid', sql.Int, cleanUserId)
-    .query(`
-      SELECT participant_id, ISNULL(slots_count, 1) AS slots_count
-      FROM match_participants
-      WHERE match_id = @mid AND user_id = @uid AND ISNULL(join_status, 'JOINED') <> 'LEFT'
-    `);
-  const part = partRes.recordset[0];
-  if (!part) {
-    throw new AppError('Bạn chưa tham gia kèo đấu này.', 400);
+    .query(`${PENALTY_SELECT}
+      WHERE t.user_id = @uid AND t.transaction_type = 'PENALTY'
+      ORDER BY t.created_at DESC, t.transaction_id DESC`);
+
+  return res.recordset.map(mapPenaltyRow);
+}
+
+/**
+ * Người chơi ghi nhận đã trả phí hủy suất sát giờ cho chủ kèo.
+ * Đây là ghi nhận thủ công, KHÔNG đi qua cổng thanh toán nào.
+ */
+export async function payPenalty(transactionId, userId) {
+  const cleanTxId = Number(transactionId);
+  const cleanUserId = Number(userId);
+  if (!cleanTxId || Number.isNaN(cleanTxId)) {
+    throw new AppError('Mã giao dịch phí không hợp lệ.', 400);
   }
 
-  const nextPlayers = Math.max(1, Number(match.current_players || 1) - Number(part.slots_count || 1));
+  const pool = await getPool();
+  await ensureMatchSchema(pool);
 
-  await pool
+  const res = await pool
     .request()
-    .input('pid', sql.Int, part.participant_id)
-    .query("UPDATE match_participants SET join_status = 'LEFT' WHERE participant_id = @pid");
+    .input('tid', sql.Int, cleanTxId)
+    .input('uid', sql.Int, cleanUserId)
+    .query(`${PENALTY_SELECT}
+      WHERE t.transaction_id = @tid AND t.user_id = @uid AND t.transaction_type = 'PENALTY'`);
+  const penalty = res.recordset[0];
+  if (!penalty) {
+    throw new AppError('Không tìm thấy khoản phí hủy sát giờ của bạn.', 404);
+  }
 
-  await pool
+  if (String(penalty.status || '').toUpperCase() === 'SUCCESS') {
+    return { alreadyPaid: true, penalty: mapPenaltyRow(penalty) };
+  }
+
+  // Chỉ có 1 cách: người chơi trả trực tiếp cho chủ kèo, hệ thống ghi nhận lại.
+  const manualRef = `MANUAL-${Date.now()}`;
+
+  const updated = await pool
     .request()
-    .input('mid', sql.Int, cleanMatchId)
-    .input('cur', sql.Int, nextPlayers)
-    .query('UPDATE matches SET current_players = @cur, updated_at = GETDATE() WHERE match_id = @mid');
+    .input('tid', sql.Int, cleanTxId)
+    .input('gw', sql.VarChar(100), manualRef)
+    .query(`
+      UPDATE transactions
+      SET status = 'SUCCESS',
+          payment_method = 'CASH',
+          gateway_trans_id = @gw,
+          updated_at = GETDATE()
+      OUTPUT INSERTED.*
+      WHERE transaction_id = @tid
+    `);
 
-  return getMatchById(cleanMatchId, { id: cleanUserId });
+  const paidAmount = Number(penalty.amount || 0);
+
+  if (penalty.host_id) {
+    await createNotificationSafe(pool, {
+      userId: Number(penalty.host_id),
+      type: 'MATCH',
+      link: `/matches?matchId=${penalty.match_id}`,
+      title: `Người chơi đã trả phí hủy sát giờ kèo #M-${penalty.match_id}`,
+      content: `Người chơi xác nhận đã trả ${paidAmount.toLocaleString(
+        'vi-VN'
+      )}đ trực tiếp cho bạn. Đây là ghi nhận thủ công, không qua cổng thanh toán.`,
+    });
+  }
+
+  return {
+    alreadyPaid: false,
+    penalty: mapPenaltyRow({ ...penalty, ...updated.recordset[0] }),
+  };
+}
+
+/**
+ * Hoàn phí hủy sát giờ khi chủ kèo hủy kèo.
+ * - Phí đã trả: tạo 1 giao dịch REFUND, rồi đánh dấu khoản phí là REFUNDED.
+ * - Phí còn nợ: chuyển CANCELLED để người chơi không bị đòi nữa.
+ * - Mã REFUND cố định theo khoản phí, nên chạy lại không tạo giao dịch trùng.
+ */
+async function refundMatchPenalties(pool, { matchId, hostId }) {
+  const penaltyRes = await pool
+    .request()
+    .input('mid', sql.Int, matchId)
+    .query(`
+      SELECT transaction_id, user_id, amount, status, payment_method
+      FROM transactions
+      WHERE match_id = @mid AND transaction_type = 'PENALTY'
+    `);
+
+  const refunded = [];
+  let total = 0;
+
+  for (const pen of penaltyRes.recordset) {
+    const penStatus = String(pen.status || '').toUpperCase();
+    try {
+      if (penStatus === 'SUCCESS') {
+        const amount = Number(pen.amount || 0);
+        const orderCode = `RFP-M${matchId}-P${pen.transaction_id}`;
+
+        // Mã REFUND cố định + WHERE NOT EXISTS: chạy lại không tạo giao dịch trùng
+        await pool
+          .request()
+          .input('mid', sql.Int, matchId)
+          .input('uid', sql.Int, Number(pen.user_id))
+          .input('amount', sql.Decimal(18, 2), amount)
+          .input('method', sql.VarChar(30), pen.payment_method || 'CASH')
+          .input('orderCode', sql.VarChar(100), orderCode)
+          .input(
+            'note',
+            sql.NVarChar(500),
+            `Hoàn phí hủy sát giờ kèo #M-${matchId} do chủ kèo hủy kèo`
+          )
+          .query(`
+            INSERT INTO transactions (
+              booking_id, match_id, user_id, amount, transaction_type, payment_method,
+              status, order_code, note, created_at, updated_at
+            )
+            SELECT NULL, @mid, @uid, @amount, 'REFUND', @method,
+                   'SUCCESS', @orderCode, @note, GETDATE(), GETDATE()
+            WHERE NOT EXISTS (SELECT 1 FROM transactions WHERE order_code = @orderCode)
+          `);
+
+        await pool
+          .request()
+          .input('tid', sql.Int, pen.transaction_id)
+          .query(
+            "UPDATE transactions SET status = 'REFUNDED', updated_at = GETDATE() " +
+              "WHERE transaction_id = @tid AND UPPER(ISNULL(status, '')) = 'SUCCESS'"
+          );
+
+        refunded.push({ userId: Number(pen.user_id), amount });
+        total += amount;
+      } else if (penStatus === 'PENDING') {
+        await pool
+          .request()
+          .input('tid', sql.Int, pen.transaction_id)
+          .query(
+            "UPDATE transactions SET status = 'CANCELLED', updated_at = GETDATE() " +
+              "WHERE transaction_id = @tid AND UPPER(ISNULL(status, '')) = 'PENDING'"
+          );
+      }
+    } catch (err) {
+      // Một khoản lỗi không được chặn các khoản còn lại
+      console.error(
+        `Không hoàn được phí #${pen.transaction_id} của kèo #M-${matchId}:`,
+        err?.message || err
+      );
+    }
+  }
+
+  for (const item of refunded) {
+    await createNotificationSafe(pool, {
+      userId: item.userId,
+      type: 'MATCH',
+      link: `/matches?matchId=${matchId}`,
+      title: `Chủ kèo hủy kèo #M-${matchId} — đã hoàn phí hủy sát giờ`,
+      content: `Bạn đã trả ${item.amount.toLocaleString(
+        'vi-VN'
+      )}đ phí hủy sát giờ. Chủ kèo đã hủy kèo nên khoản phí này được hoàn lại cho bạn.`,
+    });
+  }
+
+  if (total > 0 && hostId) {
+    await createNotificationSafe(pool, {
+      userId: hostId,
+      type: 'MATCH',
+      link: `/matches?matchId=${matchId}`,
+      title: `Đã hoàn phí hủy sát giờ khi hủy kèo #M-${matchId}`,
+      content: `Hệ thống đã hoàn ${total.toLocaleString(
+        'vi-VN'
+      )}đ phí hủy sát giờ cho ${refunded.length} người chơi.`,
+    });
+  }
+
+  return { refundedCount: refunded.length, refundedTotal: total };
 }
 
 /**
@@ -1927,15 +2433,26 @@ export async function cancelMatch(matchId, userId, options = {}) {
   if (Number(match.creator_id) !== cleanUserId) {
     throw new AppError('Chỉ chủ kèo mới được phép hủy trận đấu này.', 403);
   }
-  if (String(match.status || '').toUpperCase() === 'CANCELLED') {
+  const curStatus = String(match.status || 'OPEN').toUpperCase();
+  if (curStatus === 'CANCELLED') {
     throw new AppError('Kèo đấu này đã được hủy trước đó.', 400);
+  }
+  if (!['OPEN', 'FULL', 'CONFIRMED'].includes(curStatus)) {
+    throw new AppError('Kèo đấu này không thể hủy ở trạng thái hiện tại.', 400);
+  }
+
+  // Không cho hủy kèo đã qua giờ bắt đầu
+  const minutesToStart = minutesUntilMatchStart(match);
+  if (minutesToStart != null && minutesToStart <= 0) {
+    throw new AppError('Trận đấu đã bắt đầu, bạn không thể hủy kèo.', 400);
   }
 
   const cancelReason =
     (options.reason || options.cancelReason || '').trim() ||
     'Chủ kèo chủ động hủy kèo đấu và giải phóng sân';
 
-  await pool
+  // Cập nhật có điều kiện để 2 lần hủy cùng lúc không cùng chạy tiếp
+  const cancelUpd = await pool
     .request()
     .input('id', sql.Int, cleanMatchId)
     .input('reason', sql.NVarChar(500), cancelReason)
@@ -1946,7 +2463,11 @@ export async function cancelMatch(matchId, userId, options = {}) {
           cancelled_at = GETDATE(),
           updated_at = GETDATE()
       WHERE match_id = @id
+        AND UPPER(ISNULL(status, 'OPEN')) IN ('OPEN', 'FULL', 'CONFIRMED')
     `);
+  if (!cancelUpd.rowsAffected[0]) {
+    throw new AppError('Kèo đấu này không thể hủy ở trạng thái hiện tại.', 409);
+  }
 
   // Tự động hủy và giải phóng toàn bộ đơn giữ sân / đặt sân gắn với kèo này
   const linkedBookingsRes = await pool
@@ -1961,55 +2482,70 @@ export async function cancelMatch(matchId, userId, options = {}) {
 
   let releasedBookingId = null;
   for (const bk of linkedBookingsRes.recordset) {
-    releasedBookingId = bk.booking_id;
-    const txCheck = await pool
-      .request()
-      .input('bid', sql.Int, bk.booking_id)
-      .query(
-        "SELECT ISNULL(SUM(amount), 0) AS paid FROM transactions WHERE booking_id = @bid AND status = 'SUCCESS' AND transaction_type <> 'REFUND'"
-      );
-    const hasPaidMoney =
-      Number(txCheck.recordset[0]?.paid || 0) > 0 || Number(bk.deposit_amount || 0) > 0;
-
-    if (hasPaidMoney) {
-      await cancelBookingWithRefund(
-        bk.booking_id,
-        { cancelReason: `[Hủy kèo #M-${cleanMatchId}] ${cancelReason}` },
-        { id: cleanUserId, role: 'OWNER' }
-      );
-    } else {
-      await pool
+    try {
+      const txCheck = await pool
         .request()
         .input('bid', sql.Int, bk.booking_id)
-        .input('reason', sql.NVarChar(500), `[Hủy kèo #M-${cleanMatchId}] ${cancelReason}`)
-        .query(`
-          UPDATE bookings
-          SET status = 'CANCELLED',
-              hold_expires_at = NULL,
-              cancel_reason = @reason,
-              cancelled_at = GETDATE(),
-              updated_at = GETDATE()
-          WHERE booking_id = @bid
-        `);
+        .query(
+          "SELECT ISNULL(SUM(amount), 0) AS paid FROM transactions WHERE booking_id = @bid AND status = 'SUCCESS' AND transaction_type <> 'REFUND'"
+        );
+      const hasPaidMoney =
+        Number(txCheck.recordset[0]?.paid || 0) > 0 || Number(bk.deposit_amount || 0) > 0;
 
-      if (bk.court_id) {
-        const mgmtIds = await getCourtManagementRecipientIds(pool, bk.court_id, cleanUserId);
-        if (mgmtIds.length > 0) {
-          const bDateStr = formatDateStr(bk.booking_date);
-          await createNotificationsForUsers(pool, mgmtIds, {
-            type: 'BOOKING',
-            link: `/owner/bookings?bookingId=${bk.booking_id}&date=${bDateStr}`,
-            title: `🔓 Đã giải phóng sân từ kèo #M-${cleanMatchId} bị hủy`,
-            content: `Chủ kèo đã hủy kèo #M-${cleanMatchId} (${cancelReason}). Khung giờ ${formatTimeStr(
-              bk.start_time
-            )} - ${formatTimeStr(bk.end_time)} ngày ${bDateStr} tại sân "${
-              match.court_name || ''
-            }" đã được mở lại.`,
-          });
+      if (hasPaidMoney) {
+        await cancelBookingWithRefund(
+          bk.booking_id,
+          { cancelReason: `[Hủy kèo #M-${cleanMatchId}] ${cancelReason}` },
+          { id: cleanUserId, role: 'OWNER' }
+        );
+      } else {
+        await pool
+          .request()
+          .input('bid', sql.Int, bk.booking_id)
+          .input('reason', sql.NVarChar(500), `[Hủy kèo #M-${cleanMatchId}] ${cancelReason}`)
+          .query(`
+            UPDATE bookings
+            SET status = 'CANCELLED',
+                hold_expires_at = NULL,
+                cancel_reason = @reason,
+                cancelled_at = GETDATE(),
+                updated_at = GETDATE()
+            WHERE booking_id = @bid
+          `);
+
+        if (bk.court_id) {
+          const mgmtIds = await getCourtManagementRecipientIds(pool, bk.court_id, cleanUserId);
+          if (mgmtIds.length > 0) {
+            const bDateStr = formatDateStr(bk.booking_date);
+            await createNotificationsForUsers(pool, mgmtIds, {
+              type: 'BOOKING',
+              link: `/owner/bookings?bookingId=${bk.booking_id}&date=${bDateStr}`,
+              title: `🔓 Đã giải phóng sân từ kèo #M-${cleanMatchId} bị hủy`,
+              content: `Chủ kèo đã hủy kèo #M-${cleanMatchId} (${cancelReason}). Khung giờ ${formatTimeStr(
+                bk.start_time
+              )} - ${formatTimeStr(bk.end_time)} ngày ${bDateStr} tại sân "${
+                match.court_name || ''
+              }" đã được mở lại.`,
+            });
+          }
         }
       }
+
+      releasedBookingId = bk.booking_id;
+    } catch (err) {
+      // Một đơn lỗi không được làm hỏng cả thao tác hủy kèo
+      console.error(
+        `Không hủy được đơn #SPL-${bk.booking_id} của kèo #M-${cleanMatchId}:`,
+        err?.message || err
+      );
     }
   }
+
+  // Hoàn phí hủy sát giờ đã trả, hủy khoản phí còn nợ
+  const { refundedCount, refundedTotal } = await refundMatchPenalties(pool, {
+    matchId: cleanMatchId,
+    hostId: cleanUserId,
+  });
 
   // Thông báo cho tất cả thành viên đã tham gia kèo
   const membersRes = await pool
@@ -2039,5 +2575,7 @@ export async function cancelMatch(matchId, userId, options = {}) {
     matchId: cleanMatchId,
     releasedBookingId,
     reason: cancelReason,
+    refundedPenaltyTotal: refundedTotal,
+    refundedPenaltyCount: refundedCount,
   };
 }

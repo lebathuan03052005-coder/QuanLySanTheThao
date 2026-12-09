@@ -2,11 +2,13 @@ import { useState, useEffect, useMemo, useRef, type FormEvent } from "react";
 import { Link } from "react-router";
 import { getAllSportsApi } from "../sports/sport.api";
 import { getPublicFacilitiesApi } from "../facilities/facility.api";
+import { fetchMatches, type Match } from "../matches/match.api";
 import { formatCurrency } from "../../shared/utils/format";
+import { getLocalTodayIso } from "../../shared/utils/bookingTime";
 import { getMediaUrl, getFirstMediaUrl } from "../../shared/utils/media";
 import SportLinkMap from "./SportLinkMap";
-import AppIcon from '../../shared/components/AppIcon';
-import { ArrowLeft, ArrowRight, Check, MapPin, X } from 'lucide-react';
+import AppIcon from "../../shared/components/AppIcon";
+import { ArrowLeft, ArrowRight, Check, Flame, MapPin, X } from "lucide-react";
 
 // Công thức Haversine tính khoảng cách đường chim bay giữa 2 tọa độ GPS (đơn vị: km)
 export function calculateDistanceKm(
@@ -265,7 +267,9 @@ function SportSelectDropdown({
               <span className="text-xs sm:text-sm">Tất cả môn thể thao</span>
             </div>
             {selectedSportId === "ALL" && (
-              <span className="text-xs font-black"><AppIcon icon={Check} /></span>
+              <span className="text-xs font-black">
+                <AppIcon icon={Check} />
+              </span>
             )}
           </button>
 
@@ -301,7 +305,11 @@ function SportSelectDropdown({
                     </div>
                     <span className="text-xs sm:text-sm">{sport.name}</span>
                   </div>
-                  {isSelected && <span className="text-xs font-black"><AppIcon icon={Check} /></span>}
+                  {isSelected && (
+                    <span className="text-xs font-black">
+                      <AppIcon icon={Check} />
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -440,12 +448,12 @@ const REAL_FACILITIES_SEED: FacilitySeed[] = [
 // Khóa nhận diện cơ sở mẫu: chỉ đối chiếu theo TÊN/ĐỊA CHỈ.
 // Không khớp theo id vì id trong DB thực tế là 3, 4, 7, 8, 9, 10 — khớp theo id sẽ gán nhầm ảnh/toạ độ.
 const SEED_MATCHERS: { seedId: number; keywords: string[] }[] = [
-  { seedId: 6, keywords: ['khu b', 'nguyễn du', 'đông hòa', 'dĩ an'] },
-  { seedId: 5, keywords: ['khu a', 'làng đại học', 'tạ quang bửu'] },
-  { seedId: 1, keywords: ['man thiện', 'ptit'] },
-  { seedId: 2, keywords: ['hiệp phú', 'lê văn việt'] },
-  { seedId: 3, keywords: ['shtp', 'công nghệ cao', 'đường d2'] },
-  { seedId: 4, keywords: ['đặng văn bi', 'bình thọ'] },
+  { seedId: 6, keywords: ["khu b", "nguyễn du", "đông hòa", "dĩ an"] },
+  { seedId: 5, keywords: ["khu a", "làng đại học", "tạ quang bửu"] },
+  { seedId: 1, keywords: ["man thiện", "ptit"] },
+  { seedId: 2, keywords: ["hiệp phú", "lê văn việt"] },
+  { seedId: 3, keywords: ["shtp", "công nghệ cao", "đường d2"] },
+  { seedId: 4, keywords: ["đặng văn bi", "bình thọ"] },
 ];
 
 /**
@@ -457,20 +465,32 @@ export function resolveFacilitySeed(item: {
   name?: string;
   address?: string;
 }): FacilitySeed | undefined {
-  const text = `${item.name || ''} ${item.address || ''}`.toLowerCase();
-  const matcher = SEED_MATCHERS.find((m) => m.keywords.some((k) => text.includes(k)));
-  return matcher ? REAL_FACILITIES_SEED.find((s) => s.facility_id === matcher.seedId) : undefined;
+  const text = `${item.name || ""} ${item.address || ""}`.toLowerCase();
+  const matcher = SEED_MATCHERS.find((m) =>
+    m.keywords.some((k) => text.includes(k)),
+  );
+  return matcher
+    ? REAL_FACILITIES_SEED.find((s) => s.facility_id === matcher.seedId)
+    : undefined;
 }
 
 // Số cơ sở mỗi trang
 const ITEMS_PER_PAGE = 3;
+
+function formatHomeDateVi(iso?: string | null): string {
+  if (!iso) return "";
+  const clean = String(iso).slice(0, 10);
+  const [y, m, d] = clean.split("-");
+  if (!y || !m || !d) return clean;
+  return `${d}/${m}`;
+}
 
 export default function PlayerHomePage() {
   // ── State bộ lọc tìm kiếm ──────────────────────────────────────────────────
   const [keyword, setKeyword] = useState("");
   const [selectedSportId, setSelectedSportId] = useState<string>("ALL");
   const [selectedDate, setSelectedDate] = useState<string>(() => {
-    return new Date().toISOString().split("T")[0];
+    return getLocalTodayIso();
   });
 
   // ── State dữ liệu ──────────────────────────────────────────────────────────
@@ -480,11 +500,24 @@ export default function PlayerHomePage() {
   const [facilities, setFacilities] =
     useState<FacilitySeed[]>(REAL_FACILITIES_SEED);
 
+  // ── State Thanh thông báo kèo đang mở dưới thanh điều hướng ───────────────
+  const [openMatches, setOpenMatches] = useState<Match[]>([]);
+
   // ── State cơ sở đang chọn & phân trang ────────────────────────────────────
   const [selectedFacilityId, setSelectedFacilityId] = useState<number | null>(
     REAL_FACILITIES_SEED[0]?.facility_id ?? null,
   );
   const [currentPage, setCurrentPage] = useState<number>(1);
+
+  useEffect(() => {
+    fetchMatches({ status: "OPEN" })
+      .then((list) => {
+        setOpenMatches(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        setOpenMatches([]);
+      });
+  }, []);
 
   // ── Nạp danh mục thể thao từ Backend ──────────────────────────────────────
   useEffect(() => {
@@ -544,7 +577,7 @@ export default function PlayerHomePage() {
             // Ưu tiên: images từ API nếu có; nếu không thì lấy theo seedMatch tương ứng tên cơ sở
             const images = getFirstMediaUrl(
               apiItem.images,
-              seedMatch?.images || "/nenHomePage.png"
+              seedMatch?.images || "/nenHomePage.png",
             );
 
             return {
@@ -642,9 +675,113 @@ export default function PlayerHomePage() {
   return (
     <div className="w-full flex flex-col min-h-screen">
       {/* =====================================================================
+          0. HÀNG THÔNG BÁO KÈO ĐẤU CHẠY NGANG DƯỚI THANH ĐIỀU HƯỚNG
+          ===================================================================== */}
+      <style>{`
+        @keyframes sportlink-marquee {
+          0% { transform: translateX(0%); }
+          100% { transform: translateX(-50%); }
+        }
+        .sportlink-marquee-track {
+          display: flex;
+          width: max-content;
+          animation: sportlink-marquee 32s linear infinite;
+        }
+        .sportlink-marquee-wrap:hover .sportlink-marquee-track {
+          animation-play-state: paused;
+        }
+      `}</style>
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 w-full">
+        <div className="w-full bg-white text-gray-800 rounded-full border border-gray-200/90 shadow-sm px-3 sm:px-4 h-10 flex items-center gap-3">
+          {/* Nhãn cố định bên trái */}
+          <Link
+            to="/matches"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-extrabold shrink-0 hover:bg-amber-100 transition"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <Flame
+              className="h-3 w-3 text-amber-500 shrink-0"
+              aria-hidden="true"
+            />
+            <span className="sm:hidden">KÈO</span>
+            {openMatches.length > 0 && (
+              <span className="px-1.5 rounded-full bg-amber-200/70 text-amber-950 text-[10px]">
+                {openMatches.length}
+              </span>
+            )}
+          </Link>
+
+          {/* Dải chạy thông báo ở giữa (hover để tạm dừng và bấm vào kèo) */}
+          <div className="flex-1 min-w-0 overflow-hidden sportlink-marquee-wrap">
+            {openMatches.length === 0 ? (
+              <div className="sportlink-marquee-track items-center gap-12">
+                {[0, 1, 2, 3].map((idx) => (
+                  <Link
+                    key={`empty-ticker-${idx}`}
+                    to="/matches/create"
+                    className="inline-flex items-center gap-2 text-xs text-gray-600 hover:text-blue-600 font-semibold transition whitespace-nowrap"
+                  >
+                    <span>Hiện chưa có kèo nào đang mở — Lên Kèo Nào !!!!</span>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <div className="sportlink-marquee-track items-center gap-6">
+                {[...openMatches, ...openMatches].map((m, idx) => {
+                  const isOpponent =
+                    String(m.matchType || "").toUpperCase() === "FIND_OPPONENT";
+                  const needText = isOpponent
+                    ? "Cần 1 đội đối"
+                    : `Thiếu ${m.slots} người`;
+                  return (
+                    <Link
+                      key={`${m.id}-${idx}`}
+                      to={`/matches?matchId=${m.id}`}
+                      className="inline-flex items-center gap-2 text-xs text-gray-700 hover:text-blue-600 transition whitespace-nowrap group"
+                    >
+                      <span className="px-1.5 py-0.5 rounded-md bg-blue-50 text-[10px] font-mono font-bold text-blue-700 group-hover:bg-blue-100">
+                        #M-{m.id}
+                      </span>
+                      <span className="font-extrabold text-gray-900 group-hover:text-blue-600">
+                        {m.sport}
+                      </span>
+                      <span className="text-gray-300">•</span>
+                      <span className="font-semibold truncate max-w-[220px]">
+                        {m.title ||
+                          (isOpponent
+                            ? "Tìm đối thủ giao hữu"
+                            : "Tuyển thêm người chơi")}
+                      </span>
+                      <span className="text-gray-300">•</span>
+                      <span className="text-gray-600 font-semibold">
+                        {m.startClock}-{m.endClock} (
+                        {formatHomeDateVi(m.bookingDate)})
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold">
+                        {needText}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Link xem tất cả bên phải */}
+          <Link
+            to="/matches"
+            className="hidden md:inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-700 shrink-0 transition pr-1"
+          >
+            <span>Tạo kèo</span>
+            <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+          </Link>
+        </div>
+      </div>
+
+      {/* =====================================================================
           1. HERO BANNER: NỀN ẢNH nenHomePage.png BAO PHỦ TOÀN BỘ
           ===================================================================== */}
-      <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-2 w-full">
+      <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-2 w-full">
         <div className="relative w-full overflow-hidden rounded-3xl min-h-[380px] sm:min-h-[430px] shadow-2xl border border-blue-900/40 flex flex-col justify-center">
           {/* Ảnh nền nenHomePage.png bao phủ toàn diện */}
           <img
@@ -769,7 +906,7 @@ export default function PlayerHomePage() {
               <input
                 type="date"
                 value={selectedDate}
-                min={new Date().toISOString().split("T")[0]}
+                min={getLocalTodayIso()}
                 onChange={(e) => setSelectedDate(e.target.value)}
                 className="text-sm font-semibold text-gray-700 bg-transparent focus:outline-none cursor-pointer pr-2"
               />

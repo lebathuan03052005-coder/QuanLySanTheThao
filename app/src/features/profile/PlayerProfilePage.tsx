@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuthStore } from '../../shared/stores/authStore';
 import { reputationApi, type UserReputationData } from '../reputation/reputationApi';
 import { getMyBookingsApi, type PlayerBookingItem } from '../booking/booking.api';
-import { getProfile, updateProfileApi } from '../auth/auth.api';
+import { getProfile, updateProfileApi, uploadAvatarApi } from '../auth/auth.api';
 import { getAllSportsApi, type SportItem } from '../sports/sport.api';
-import { AlertTriangle, Ban, CalendarDays, Check, Mail, Plus, Star } from 'lucide-react';
+import { AlertTriangle, Ban, CalendarDays, Camera, Check, Mail, Plus, Star } from 'lucide-react';
 import { formatCurrency } from '../../shared/utils/format';
 import AppIcon from '../../shared/components/AppIcon';
+import ImageCropModal from '../../shared/components/ImageCropModal';
 import { ArrowRight } from 'lucide-react';
 
 const GENDER_LABEL: Record<string, string> = { MALE: 'Nam', FEMALE: 'Nữ', OTHER: 'Khác' };
@@ -57,6 +58,9 @@ export default function PlayerProfilePage() {
   const [bookings, setBookings] = useState<PlayerBookingItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [avatarError, setAvatarError] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [cropImageSrc, setCropImageSrc] = useState<string | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [sports, setSports] = useState<SportItem[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
@@ -137,11 +141,11 @@ export default function PlayerProfilePage() {
     setSaveErr(null);
     try {
       const res = await updateProfileApi({
-        fullName: form.fullName,
-        phone: form.phone || null,
+        fullName: form.fullName.trim() || undefined,
+        phone: form.phone.trim() || null,
         gender: form.gender || null,
         dateOfBirth: form.dateOfBirth || null,
-        address: form.address || null,
+        address: form.address.trim() || null,
         favoriteSports: form.favoriteSports,
       });
       const updated = res?.data;
@@ -174,6 +178,60 @@ export default function PlayerProfilePage() {
     }));
   }
 
+  function handleAvatarFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setSaveErr('Vui lòng chọn tệp hình ảnh hợp lệ (JPG, PNG, WebP...).');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setSaveErr('Kích thước ảnh không được vượt quá 10MB.');
+      return;
+    }
+    setSaveErr(null);
+    const objectUrl = URL.createObjectURL(file);
+    setCropImageSrc(objectUrl);
+  }
+
+  function handleCloseCropModal() {
+    if (cropImageSrc) {
+      URL.revokeObjectURL(cropImageSrc);
+    }
+    setCropImageSrc(null);
+  }
+
+  async function handleConfirmCropAvatar(croppedFile: File) {
+    setUploadingAvatar(true);
+    setSaveErr(null);
+    setSaveMsg(null);
+    try {
+      const res = await uploadAvatarApi(croppedFile);
+      const newAvatarUrl = res?.data?.avatarUrl;
+      if (newAvatarUrl) {
+        updateUserInfo({ avatarUrl: newAvatarUrl });
+        setReputation((prev) =>
+          prev
+            ? {
+                ...prev,
+                user: { ...prev.user, avatar_url: newAvatarUrl },
+              }
+            : prev
+        );
+        setAvatarError(false);
+      }
+      handleCloseCropModal();
+      setSaveMsg(res?.message || 'Cập nhật ảnh đại diện thành công!');
+      setTimeout(() => setSaveMsg(null), 4000);
+    } catch (err: unknown) {
+      const e = err as { response?: { data?: { message?: string } } };
+      setSaveErr(e.response?.data?.message || 'Không thể tải lên ảnh đại diện.');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
+
   if (!user) {
     return (
       <div className="max-w-[1100px] mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center space-y-3">
@@ -190,7 +248,7 @@ export default function PlayerProfilePage() {
 
   const profileUser = reputation?.user;
   const displayName = profileUser?.full_name || user.fullName || 'Người chơi SportLink';
-  const avatarUrl = reputation?.user?.avatar_url || user.avatarUrl || null;
+  const avatarUrl = user.avatarUrl || reputation?.user?.avatar_url || null;
   const score = Number(profileUser?.reputation_score ?? 5);
   const tier = profileUser?.reputation_tier || null;
   const tierInfo = tier ? TIER_INFO[tier] : null;
@@ -214,18 +272,54 @@ export default function PlayerProfilePage() {
       {/* Thẻ hồ sơ */}
       <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-200/80 flex flex-col md:flex-row md:items-start justify-between gap-5">
         <div className="flex items-start gap-4">
-          {avatarUrl && !avatarError ? (
-            <img
-              src={getAvatarUrl(avatarUrl)}
-              alt={displayName}
-              onError={() => setAvatarError(true)}
-              className="w-20 h-20 rounded-2xl object-cover border border-gray-200"
-            />
-          ) : (
-            <div className="w-20 h-20 rounded-2xl bg-[#0c2f68] text-white text-3xl font-bold flex items-center justify-center">
-              {displayName.trim().charAt(0).toUpperCase()}
+          <div className="flex flex-col items-center gap-1.5 shrink-0">
+            <div
+              onClick={() => avatarInputRef.current?.click()}
+              title="Bấm để đổi ảnh đại diện"
+              className="relative group cursor-pointer"
+            >
+              {avatarUrl && !avatarError ? (
+                <img
+                  src={getAvatarUrl(avatarUrl)}
+                  alt={displayName}
+                  onError={() => setAvatarError(true)}
+                  className="w-20 h-20 rounded-2xl object-cover border border-gray-200 group-hover:brightness-90 transition"
+                />
+              ) : (
+                <div className="w-20 h-20 rounded-2xl bg-[#0c2f68] text-white text-3xl font-bold flex items-center justify-center group-hover:brightness-90 transition">
+                  {displayName.trim().charAt(0).toUpperCase()}
+                </div>
+              )}
+              <div className="absolute inset-0 rounded-2xl bg-black/35 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                <Camera className="w-5 h-5 text-white" />
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  avatarInputRef.current?.click();
+                }}
+                aria-label="Đổi ảnh đại diện"
+                className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-blue-600 hover:bg-blue-700 text-white border-2 border-white shadow-md flex items-center justify-center cursor-pointer transition"
+              >
+                <Camera className="w-3.5 h-3.5" />
+              </button>
             </div>
-          )}
+            <button
+              type="button"
+              onClick={() => avatarInputRef.current?.click()}
+              className="text-[11px] font-bold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer"
+            >
+              Đổi ảnh
+            </button>
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleAvatarFileChange}
+              className="hidden"
+            />
+          </div>
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl md:text-2xl font-extrabold text-gray-900">{displayName}</h1>
@@ -305,18 +399,18 @@ export default function PlayerProfilePage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <label className="block">
-            <span className="text-xs font-semibold text-gray-700">Họ và tên *</span>
+            <span className="text-xs font-semibold text-gray-700">Họ và tên</span>
             <input
               type="text"
-              required
               value={form.fullName}
               onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+              placeholder="Để trống nếu giữ nguyên tên hiện tại"
               className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </label>
 
           <label className="block">
-            <span className="text-xs font-semibold text-gray-700">Số điện thoại liên hệ *</span>
+            <span className="text-xs font-semibold text-gray-700">Số điện thoại liên hệ</span>
             <input
               type="tel"
               value={form.phone}
@@ -526,6 +620,18 @@ export default function PlayerProfilePage() {
           )}
         </div>
       </div>
+
+      {cropImageSrc && (
+        <ImageCropModal
+          isOpen={Boolean(cropImageSrc)}
+          imageSrc={cropImageSrc}
+          onClose={handleCloseCropModal}
+          onConfirmCrop={handleConfirmCropAvatar}
+          isProcessing={uploadingAvatar}
+          initialAspect={1}
+          initialShape="round"
+        />
+      )}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import LoginPage from "./features/auth/LoginPage";
 import RegisterPage from "./features/auth/RegisterPage";
 import ForgotPasswordPage from "./features/auth/ForgotPasswordPage";
 import PlayerProfilePage from "./features/profile/PlayerProfilePage";
+import PlayerPublicProfilePage from "./features/profile/PlayerPublicProfilePage";
 import PlayerLayout from "./shared/layouts/PlayerLayout";
 import OwnerLayout from "./shared/layouts/OwnerLayout";
 import PlayerHomePage from "./features/home/PlayerHomePage";
@@ -21,6 +22,7 @@ import CustomerProfilePage from "./features/customers/CustomerProfilePage";
 import OwnerNotificationsPage from "./features/notifications/OwnerNotificationsPage";
 import { useAuthStore } from "./shared/stores/authStore";
 import NotificationToast from "./shared/components/NotificationToast";
+import GlobalConfirmHost from "./shared/components/GlobalConfirmHost";
 import HelpPages from "./features/support/HelpPages";
 
 function PlayerRouteGuard() {
@@ -49,6 +51,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <NotificationToast />
+      <GlobalConfirmHost />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
@@ -58,6 +61,7 @@ export default function App() {
         <Route path="/" element={<PlayerRouteGuard />}>
           <Route index element={<PlayerHomePage />} />
           <Route path="profile" element={<PlayerProfilePage />} />
+          <Route path="players/:id" element={<PlayerPublicProfilePage />} />
           <Route path="facilities/:id" element={<FacilityDetailPage />} />
           <Route path="courts" element={<CourtListPage />} />
           <Route path="bookings" element={<PlayerBookingsPage />} />

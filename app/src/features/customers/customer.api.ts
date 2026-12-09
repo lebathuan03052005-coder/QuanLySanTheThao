@@ -73,7 +73,9 @@ export async function updateCustomerReputationApi(
   customerId: number,
   payload: { reputationScore?: number; status?: 'ACTIVE' | 'LOCKED' }
 ) {
-  const res = await api.patch(`/customers/${customerId}/reputation`, payload);
+  const res = await api.patch(`/customers/${customerId}/reputation`, payload, {
+    headers: { 'X-Skip-Confirm': '1' },
+  });
   return res.data;
 }
 

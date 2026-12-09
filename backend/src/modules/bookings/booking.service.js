@@ -37,8 +37,9 @@ export function getLocalDateStr(d = new Date()) {
 export function formatTimeStr(val) {
   if (!val) return '00:00';
   if (val instanceof Date) {
-    const h = String(val.getUTCHours()).padStart(2, '0');
-    const m = String(val.getUTCMinutes()).padStart(2, '0');
+    // Đọc theo giờ địa phương (db cấu hình useUTC: false)
+    const h = String(val.getHours()).padStart(2, '0');
+    const m = String(val.getMinutes()).padStart(2, '0');
     return `${h}:${m}`;
   }
   const str = String(val);
@@ -52,9 +53,10 @@ export function formatTimeStr(val) {
 export function formatDateStr(val) {
   if (!val) return '';
   if (val instanceof Date) {
-    const y = val.getUTCFullYear();
-    const m = String(val.getUTCMonth() + 1).padStart(2, '0');
-    const d = String(val.getUTCDate()).padStart(2, '0');
+    // Đọc theo giờ địa phương (db cấu hình useUTC: false)
+    const y = val.getFullYear();
+    const m = String(val.getMonth() + 1).padStart(2, '0');
+    const d = String(val.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
   }
   return String(val).slice(0, 10);
@@ -839,6 +841,7 @@ export async function getBookingsByUser(user, filters = {}) {
              status, order_code, gateway_trans_id, note, created_at
       FROM transactions
       WHERE booking_id IN (${bookingIds.join(',')})
+        AND transaction_type <> 'PENALTY'
       ORDER BY created_at DESC, transaction_id DESC
     `);
 
@@ -2253,6 +2256,66 @@ export async function processPaymentWebhook(payload = {}) {
         );
       }
 
+      // [Kèo cáp đấu] Đơn gắn với kèo vừa được cọc/chốt sân -> chuyển kèo FULL -> CONFIRMED
+      // để kèo hiển thị "đã chốt sân" và báo cho toàn bộ thành viên.
+      if (!wasLateRefunded && String(updatedBooking?.status || '').toUpperCase() === 'CONFIRMED') {
+        try {
+          const linkRes = await pool
+            .request()
+            .input('bid', sql.Int, Number(bookingId))
+            .query('SELECT match_id FROM bookings WHERE booking_id = @bid');
+          const linkedMatchId = linkRes.recordset[0]?.match_id;
+
+          if (linkedMatchId) {
+            const updMatch = await pool
+              .request()
+              .input('mid', sql.Int, Number(linkedMatchId))
+              .query(`
+                UPDATE matches
+                SET status = 'CONFIRMED',
+                    confirmed_at = ISNULL(confirmed_at, GETDATE()),
+                    updated_at = GETDATE()
+                OUTPUT INSERTED.match_id, INSERTED.creator_id
+                WHERE match_id = @mid
+                  AND UPPER(ISNULL(status, '')) IN ('FULL', 'CONFIRMED')
+              `);
+
+            if (updMatch.recordset.length > 0) {
+              const matchRow = updMatch.recordset[0];
+              const membersRes = await pool
+                .request()
+                .input('mid', sql.Int, Number(linkedMatchId))
+                .query(`
+                  SELECT user_id FROM match_participants
+                  WHERE match_id = @mid AND ISNULL(join_status, 'JOINED') <> 'LEFT'
+                `);
+              const memberIds = [
+                ...new Set(
+                  [matchRow.creator_id, ...membersRes.recordset.map((r) => r.user_id)]
+                    .map(Number)
+                    .filter((uid) => Number.isFinite(uid) && uid > 0)
+                ),
+              ];
+
+              if (memberIds.length > 0) {
+                await createNotificationsForUsers(pool, memberIds, {
+                  type: 'MATCH',
+                  link: `/matches?matchId=${linkedMatchId}`,
+                  title: `Kèo #M-${linkedMatchId} đã chốt sân & đặt cọc`,
+                  content: `Chủ kèo đã thanh toán ${Number(amount).toLocaleString(
+                    'vi-VN'
+                  )}đ cho sân "${updatedBooking.court_name}" (${updatedBooking.booking_date} ${
+                    updatedBooking.start_time
+                  }-${updatedBooking.end_time}). Lịch đặt sân đã được xác nhận chính thức, hẹn mọi người có mặt đúng giờ!`,
+                });
+              }
+            }
+          }
+        } catch {
+          // Không chặn kết quả thanh toán nếu bước đồng bộ kèo gặp lỗi
+        }
+      }
+
       return {
         idempotent: false,
         status: wasLateRefunded ? 'REFUNDED' : 'SUCCESS',
@@ -2514,10 +2577,7 @@ export async function cancelBookingWithRefund(bookingId, data = {}, actorUser = 
   // Tự động trừ điểm uy tín nếu hủy sân sát giờ (< 2 giờ trước giờ đá)
   if (currentBooking.user_id && currentBooking.booking_date && currentBooking.start_time) {
     try {
-      const dateStr =
-        currentBooking.booking_date instanceof Date
-          ? currentBooking.booking_date.toISOString().slice(0, 10)
-          : String(currentBooking.booking_date).slice(0, 10);
+      const dateStr = formatDateStr(currentBooking.booking_date);
       const startTimeStr = String(currentBooking.start_time).slice(0, 8);
       const startDateTime = new Date(`${dateStr}T${startTimeStr}`);
       const hoursUntilStart = (startDateTime.getTime() - Date.now()) / (1000 * 60 * 60);

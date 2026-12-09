@@ -326,7 +326,9 @@ export async function createMaintenanceApi(payload: CreateMaintenancePayload) {
 }
 
 export async function deleteMaintenanceApi(maintenanceId: number) {
-  const res = await api.delete(`/bookings/maintenances/${maintenanceId}`);
+  const res = await api.delete(`/bookings/maintenances/${maintenanceId}`, {
+    headers: { 'X-Skip-Confirm': '1' },
+  });
   return res.data;
 }
 
@@ -405,7 +407,9 @@ export async function checkoutBookingCartApi(payload: {
     bookings: PlayerBookingItem[];
   };
 }> {
-  const res = await api.post('/bookings/cart/checkout', payload);
+  const res = await api.post('/bookings/cart/checkout', payload, {
+    headers: { 'X-Skip-Confirm': '1' },
+  });
   return res.data;
 }
 
@@ -469,6 +473,10 @@ export async function cancelBookingWithRefundApi(
   bookingId: number,
   cancelReason: string
 ) {
-  const res = await api.post(`/bookings/${bookingId}/cancel`, { cancelReason });
+  const res = await api.post(
+    `/bookings/${bookingId}/cancel`,
+    { cancelReason },
+    { headers: { 'X-Skip-Confirm': '1' } }
+  );
   return res.data;
 }

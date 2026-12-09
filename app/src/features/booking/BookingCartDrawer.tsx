@@ -8,6 +8,7 @@ import {
   type BookingCartQuoteResponse,
 } from './booking.api';
 import { formatCurrency } from '../../shared/utils/format';
+import ConfirmDialog from '../../shared/components/ConfirmDialog';
 import PaymentSandboxModal from './PaymentSandboxModal';
 import AppIcon from '../../shared/components/AppIcon';
 import { AlertTriangle, Building2, CalendarDays, Check, Clock, ShoppingCart, Trash2, X } from 'lucide-react';
@@ -29,6 +30,8 @@ export default function BookingCartDrawer() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  // Bước xác nhận lại trước khi tạo đơn đặt sân
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   // Chọn ca để thanh toán: mặc định chưa chọn ca nào, người dùng tự tick ca muốn trả tiền
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -486,7 +489,7 @@ export default function BookingCartDrawer() {
                     selectedIds.length === 0 ||
                     selectedHasConflict
                   }
-                  onClick={handleCheckoutCart}
+                  onClick={() => setConfirmOpen(true)}
                   className="w-full py-3.5 px-5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs sm:text-sm shadow-lg shadow-blue-600/30 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   {submitting
@@ -504,6 +507,47 @@ export default function BookingCartDrawer() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmOpen}
+        title={
+          paymentChoice === 'LATER'
+            ? 'Xác nhận đặt giữ chỗ?'
+            : 'Xác nhận đặt sân & thanh toán?'
+        }
+        description={
+          paymentChoice === 'LATER'
+            ? 'Hệ thống sẽ giữ các khung giờ đã chọn cho bạn, đơn ở trạng thái chờ thanh toán.'
+            : 'Hệ thống sẽ khóa khung giờ và tạo đơn đặt sân ngay sau khi bạn xác nhận.'
+        }
+        detail={selectedItems.map((it) => (
+          <div key={it.cartItemId} className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate font-bold text-slate-900">{it.courtName}</p>
+              <p className="truncate text-[11px] text-slate-500">{it.facilityName}</p>
+            </div>
+            <span className="shrink-0 text-right font-bold text-slate-800">
+              {it.bookingDate.split('-').reverse().join('/')}
+              <br />
+              <span className="text-slate-600">
+                {it.startTime} - {it.endTime}
+              </span>
+            </span>
+          </div>
+        ))}
+        confirmLabel={
+          paymentChoice === 'LATER'
+            ? `Xác nhận giữ chỗ (${selectedIds.length} ca)`
+            : `Xác nhận đặt & thanh toán (${selectedIds.length} ca)`
+        }
+        cancelLabel="Quay lại kiểm tra"
+        loading={submitting}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void handleCheckoutCart();
+        }}
+      />
 
       {activePaymentBooking && (
         <PaymentSandboxModal

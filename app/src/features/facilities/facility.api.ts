@@ -238,7 +238,7 @@ export async function deleteFacilityImageApi(
 ): Promise<{ images: string[] }> {
   const res = await api.delete<ApiResponse<{ images: string[] }>>(
     `/facilities/${facilityId}/images`,
-    { data: { imageUrl } }
+    { data: { imageUrl }, headers: { 'X-Skip-Confirm': '1' } }
   );
   return res.data.data;
 }
@@ -267,7 +267,8 @@ export async function deleteCourtImageApi(
   courtId: number
 ): Promise<{ courtId: number; imageUrl: null }> {
   const res = await api.delete<ApiResponse<{ courtId: number; imageUrl: null }>>(
-    `/facilities/courts/${courtId}/image`
+    `/facilities/courts/${courtId}/image`,
+    { headers: { 'X-Skip-Confirm': '1' } }
   );
   return res.data.data;
 }

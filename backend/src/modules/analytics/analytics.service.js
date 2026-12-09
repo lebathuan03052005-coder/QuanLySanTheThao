@@ -235,6 +235,10 @@ export async function getRevenueDashboard(user, query = {}) {
       WHERE b.court_id IN (${courtIds.join(',')})
         AND b.booking_date >= @startDate
         AND b.booking_date <= @endDate
+        -- Chỉ tính tiền sân: bỏ phí hủy kèo và khoản hoàn phí hủy sát giờ
+        AND t.booking_id IS NOT NULL
+        AND t.transaction_type <> 'PENALTY'
+        AND NOT (t.transaction_type = 'REFUND' AND t.match_id IS NOT NULL)
       ORDER BY b.booking_date DESC, t.created_at DESC
     `);
 
