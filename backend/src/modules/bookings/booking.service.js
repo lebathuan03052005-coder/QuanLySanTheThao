@@ -103,23 +103,67 @@ export async function expireStaleHolds(poolOrNull = null, filter = {}) {
       SET status = 'EXPIRED',
           hold_expires_at = NULL,
           updated_at = GETDATE()
-      OUTPUT DELETED.booking_id, DELETED.user_id, DELETED.court_id,
+      OUTPUT DELETED.booking_id, DELETED.user_id, DELETED.court_id, DELETED.match_id,
              DELETED.booking_date, DELETED.start_time, DELETED.end_time
       WHERE ${where.join(' AND ')}
     `);
 
     for (const row of result.recordset) {
+      // [S4-07] Nếu đơn giữ chỗ gắn với một Kèo cáp đấu đang mở -> tự động chuyển kèo sang EXPIRED & thông báo thành viên
+      if (row.match_id) {
+        try {
+          const matchUpd = await pool
+            .request()
+            .input('mid', sql.Int, Number(row.match_id))
+            .query(`
+              UPDATE matches
+              SET status = 'EXPIRED',
+                  expired_at = GETDATE(),
+                  cancel_reason = COALESCE(cancel_reason, N'Hết thời gian giữ sân mà kèo chưa đủ số lượng người chơi'),
+                  updated_at = GETDATE()
+              OUTPUT INSERTED.match_id, INSERTED.creator_id
+              WHERE match_id = @mid AND UPPER(ISNULL(status, 'OPEN')) = 'OPEN'
+            `);
+          if (matchUpd.recordset.length > 0) {
+            const membersRes = await pool
+              .request()
+              .input('mid', sql.Int, Number(row.match_id))
+              .query('SELECT user_id FROM match_participants WHERE match_id = @mid');
+            const memberIds = [
+              matchUpd.recordset[0].creator_id,
+              ...membersRes.recordset.map((r) => r.user_id),
+            ].filter(Boolean);
+            await createNotificationsForUsers(pool, memberIds, {
+              type: 'MATCH',
+              link: `/matches?matchId=${row.match_id}`,
+              title: `⏰ Kèo đấu #M-${row.match_id} đã hết hạn giữ sân`,
+              content: `Kèo #M-${row.match_id} chưa gom đủ người trước hạn giữ chỗ nên hệ thống đã tự động đóng kèo và giải phóng khung giờ ${formatTimeStr(
+                row.start_time
+              )} - ${formatTimeStr(row.end_time)} ngày ${formatDateStr(row.booking_date)}.`,
+            });
+          }
+        } catch {
+          // ignore if matches columns not yet migrated
+        }
+      }
+
       if (!row.user_id) continue;
       await createNotificationSafe(pool, {
         userId: row.user_id,
         type: 'BOOKING',
         link: `/bookings?bookingId=${row.booking_id}`,
         title: `Hết hạn giữ chỗ đơn #SPL-${row.booking_id}`,
-        content: `Thời gian giữ chỗ ${HOLD_DURATION_MINUTES} phút cho khung ${formatTimeStr(
-          row.start_time
-        )} - ${formatTimeStr(row.end_time)} ngày ${formatDateStr(
-          row.booking_date
-        )} đã hết. Khung giờ đã được mở lại cho người khác đặt.`,
+        content: row.match_id
+          ? `Thời gian giữ sân cho kèo #M-${row.match_id} (khung ${formatTimeStr(
+              row.start_time
+            )} - ${formatTimeStr(row.end_time)} ngày ${formatDateStr(
+              row.booking_date
+            )}) đã kết thúc. Khung giờ sân đã được giải phóng.`
+          : `Thời gian giữ chỗ ${HOLD_DURATION_MINUTES} phút cho khung ${formatTimeStr(
+              row.start_time
+            )} - ${formatTimeStr(row.end_time)} ngày ${formatDateStr(
+              row.booking_date
+            )} đã hết. Khung giờ đã được mở lại cho người khác đặt.`,
       });
     }
 
@@ -298,7 +342,7 @@ export function calculateDynamicPrice(
  */
 const courtMutexMap = new Map();
 
-async function withCourtLock(courtId, fn) {
+export async function withCourtLock(courtId, fn) {
   const key = String(courtId);
   const prev = courtMutexMap.get(key) || Promise.resolve();
   let release;

@@ -65,6 +65,7 @@ export default function App() {
           <Route path="courts" element={<CourtListPage />} />
           <Route path="bookings" element={<PlayerBookingsPage />} />
           <Route path="matches" element={<MatchListPage />} />
+          <Route path="matches/create" element={<MatchListPage openCreateOnLoad />} />
           <Route path="matches/:id" element={<MatchListPage />} />
           <Route path="teams" element={<TeamsPage />} />
           <Route path="rankings" element={<RankingsChallengesPage />} />
