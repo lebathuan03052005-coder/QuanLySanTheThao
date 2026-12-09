@@ -693,7 +693,8 @@ export default function PlayerBookingsPage() {
                             Number(booking.hold_seconds_remaining || 0) / 60,
                           ),
                         )}{" "}
-                        phút để thanh toán. Trả cọc 30% hoặc 100% là khoá lịch
+                        phút để thanh toán. Trả cọc{" "}
+                        {Number(booking.deposit_rate ?? 30)}% hoặc 100% là khoá lịch
                         ngay, không cần chủ sân xác nhận. Quá hạn, khung giờ sẽ
                         tự động mở lại cho người khác.
                       </p>
@@ -788,8 +789,10 @@ export default function PlayerBookingsPage() {
                           }}
                           className="px-4 py-2 rounded-xl bg-[#1d63ed] hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
                         >
-                          <AppIcon icon={CreditCard} /> Thanh toán Sandbox
-                          (VNPay / MoMo)
+                          <AppIcon icon={CreditCard} />{" "}
+                          {Number(booking.paid_amount || 0) > 0
+                            ? "Thanh toán phần còn lại (Online)"
+                            : "Thanh toán Sandbox (VNPay / MoMo)"}
                         </button>
                       </>
                     )}
@@ -944,7 +947,9 @@ export default function PlayerBookingsPage() {
                                 ? "HOÀN TIỀN (REFUND)"
                                 : tx.transaction_type === "DEPOSIT"
                                   ? "ĐẶT CỌC (DEPOSIT)"
-                                  : "THANH TOÁN (FULL)"}
+                                  : tx.transaction_type === "REMAINING_PAYMENT"
+                                    ? "PHẦN CÒN LẠI (BALANCE)"
+                                    : "THANH TOÁN (FULL)"}
                             </span>
                             <span className="font-mono font-bold text-gray-800">
                               {tx.payment_method}

@@ -12,6 +12,7 @@ import customerRouter from './modules/customers/customer.route.js';
 import analyticsRouter from './modules/analytics/analytics.route.js';
 import notificationRouter from './modules/notifications/notification.route.js';
 import reputationRouter from './modules/reputation/reputation.route.js';
+import teamRouter from './modules/teams/team.route.js';
 import { errorHandler } from './core/middlewares/errorHandler.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -53,6 +54,7 @@ app.use('/api/customers', customerRouter);
 app.use('/api/analytics', analyticsRouter);
 app.use('/api/reputation', reputationRouter);
 app.use('/api/notifications', notificationRouter);
+app.use('/api/teams', teamRouter);
 
 // Centralized error handler
 app.use(errorHandler);

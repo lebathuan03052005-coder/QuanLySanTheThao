@@ -224,10 +224,13 @@ export default function PaymentSandboxModal({
   if (!isOpen) return null;
 
   const remainingTotal = Math.max(0, totalPrice - paidAmount);
+  const activeDepositRate = Number(session?.depositRate ?? 30);
+  const canUseDeposit = activeDepositRate > 0 && activeDepositRate < 100;
+  const depositCalcAmount = Math.round(totalPrice * (activeDepositRate / 100));
   const currentAmount =
     session?.amount ||
-    (paymentType === "DEPOSIT" && paidAmount === 0
-      ? Math.round(totalPrice * 0.3)
+    (paymentType === "DEPOSIT" && paidAmount === 0 && canUseDeposit
+      ? depositCalcAmount
       : remainingTotal);
 
   const minutesLeft = String(Math.floor(remainingSeconds / 60)).padStart(
@@ -504,25 +507,37 @@ export default function PaymentSandboxModal({
           </div>
         ) : (
           <div className="mt-4 space-y-4">
-            {/* Thông báo: trả 30% hoặc 100% là khoá lịch ngay, không cần chủ sân xác nhận */}
-            {paidAmount === 0 && (
+            {/* Thông báo: trả cọc theo tỷ lệ của cơ sở hoặc 100% là khoá lịch ngay */}
+            {paidAmount === 0 ? (
               <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 leading-relaxed">
                 <strong>
-                  <AppIcon icon={Lock} /> Trả 30% hoặc 100% để khoá lịch ngay
+                  <AppIcon icon={Lock} />{" "}
+                  {canUseDeposit
+                    ? `Trả cọc ${activeDepositRate}% hoặc 100% để khoá lịch ngay`
+                    : "Thanh toán 100% để khoá lịch ngay"}
                 </strong>{" "}
                 — không cần chủ sân xác nhận. Thanh toán xong đơn chuyển sang
-                “Đã xác nhận”; nếu cọc 30% thì phần còn lại thanh toán tại sân.
+                “Đã xác nhận”;{" "}
+                {canUseDeposit
+                  ? `nếu cọc ${activeDepositRate}% thì phần còn lại có thể thanh toán online hoặc tại sân.`
+                  : "hệ thống đối soát tự động."}
+              </div>
+            ) : (
+              <div className="p-3 rounded-2xl bg-blue-50 border border-blue-200 text-xs text-blue-900 leading-relaxed">
+                <strong>Thanh toán phần tiền còn lại (Tất toán đơn 100%):</strong>{" "}
+                Bạn đã cọc trước <strong>{formatCurrency(paidAmount)}</strong>. Số tiền còn lại cần thanh toán đợt này là{" "}
+                <strong className="text-blue-700">{formatCurrency(remainingTotal)}</strong>.
               </div>
             )}
 
-            {/* Bước 1: Chọn mức thanh toán (100% hoặc Đặt cọc 30%) */}
+            {/* Bước 1: Chọn mức thanh toán (100% hoặc Đặt cọc theo tỷ lệ cơ sở - S4-16) */}
             {paidAmount === 0 && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className={`grid ${canUseDeposit ? "grid-cols-2" : "grid-cols-1"} gap-3`}>
                 <button
                   type="button"
                   onClick={() => setPaymentType("FULL_PAYMENT")}
                   className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
-                    paymentType === "FULL_PAYMENT"
+                    paymentType === "FULL_PAYMENT" || !canUseDeposit
                       ? "border-blue-600 bg-blue-50/60 ring-2 ring-blue-600/20"
                       : "border-gray-200 hover:bg-gray-50"
                   }`}
@@ -543,32 +558,34 @@ export default function PaymentSandboxModal({
                   </p>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setPaymentType("DEPOSIT")}
-                  className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
-                    paymentType === "DEPOSIT"
-                      ? "border-blue-600 bg-blue-50/60 ring-2 ring-blue-600/20"
-                      : "border-gray-200 hover:bg-gray-50"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-gray-900">
-                      Đặt cọc giữ sân (30%)
-                    </span>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                      Cọc trước
-                    </span>
-                  </div>
-                  <p className="text-base font-black text-gray-900 mt-1">
-                    {formatCurrency(Math.round(totalPrice * 0.3))}
-                  </p>
-                  <p className="text-[11px] text-gray-500 mt-0.5">
-                    Khoá lịch ngay bằng cọc 30%; còn lại{" "}
-                    {formatCurrency(totalPrice - Math.round(totalPrice * 0.3))}{" "}
-                    trả tại sân
-                  </p>
-                </button>
+                {canUseDeposit && (
+                  <button
+                    type="button"
+                    onClick={() => setPaymentType("DEPOSIT")}
+                    className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
+                      paymentType === "DEPOSIT"
+                        ? "border-blue-600 bg-blue-50/60 ring-2 ring-blue-600/20"
+                        : "border-gray-200 hover:bg-gray-50"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-gray-900">
+                        Đặt cọc giữ sân ({activeDepositRate}%)
+                      </span>
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                        Cọc trước
+                      </span>
+                    </div>
+                    <p className="text-base font-black text-gray-900 mt-1">
+                      {formatCurrency(depositCalcAmount)}
+                    </p>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      Khoá lịch ngay bằng cọc {activeDepositRate}%; còn lại{" "}
+                      {formatCurrency(Math.max(0, totalPrice - depositCalcAmount))}{" "}
+                      trả online hoặc tại sân
+                    </p>
+                  </button>
+                )}
               </div>
             )}
 
