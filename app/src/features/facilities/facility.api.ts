@@ -28,6 +28,7 @@ export interface FacilityItem {
   phone?: string | null;
   description?: string | null;
   status: FacilityStatus;
+  deposit_rate?: number;
   total_courts: number;
   active_courts: number;
   courts_preview?: FacilityCourtPreview[];
@@ -58,6 +59,7 @@ export interface CreateFacilityPayload {
   address: string;
   phone?: string;
   description?: string;
+  depositRate?: number;
 }
 
 export interface UpdateFacilityPayload {
@@ -65,6 +67,7 @@ export interface UpdateFacilityPayload {
   address?: string;
   phone?: string;
   description?: string;
+  depositRate?: number;
 }
 
 export interface CreateCourtPayload {
@@ -141,6 +144,19 @@ export async function updateFacilityStatusApi(
 }
 
 /**
+ * [WBS 5.2.5 - S4-16] Cập nhật tỷ lệ cọc (%) riêng cho một cơ sở sân.
+ */
+export async function updateFacilityDepositRateApi(
+  id: number,
+  depositRate: number
+): Promise<FacilityItem> {
+  const res = await api.patch<ApiResponse<FacilityItem>>(`/facilities/${id}/deposit-rate`, {
+    depositRate,
+  });
+  return res.data.data;
+}
+
+/**
  * Lấy danh sách các sân con thuộc một cơ sở.
  */
 export async function getCourtsByFacilityApi(
@@ -183,6 +199,7 @@ export interface PublicFacilityItem {
   phone?: string | null;
   description?: string | null;
   status: string;
+  deposit_rate?: number;
   total_courts: number;
   sports_list?: string;
   min_price?: number;

@@ -256,3 +256,35 @@ export async function deleteBooking(req, res, next) {
     next(err);
   }
 }
+
+export async function settleRemainingBalance(req, res, next) {
+  try {
+    const result = await bookingService.settleRemainingBalance(
+      req.params.id,
+      req.body || {},
+      req.user
+    );
+    res.json({
+      success: true,
+      message:
+        result.remainingAfter === 0
+          ? `Đã thu ${result.collectedAmount.toLocaleString('vi-VN')}đ và tất toán 100% đơn đặt sân!`
+          : `Đã ghi nhận thu ${result.collectedAmount.toLocaleString('vi-VN')}đ. Còn lại: ${result.remainingAfter.toLocaleString('vi-VN')}đ.`,
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getBookingReconciliation(req, res, next) {
+  try {
+    const data = await bookingService.getBookingReconciliation(req.user, req.query || {});
+    res.json({
+      success: true,
+      data,
+    });
+  } catch (err) {
+    next(err);
+  }
+}

@@ -388,6 +388,7 @@ export async function getCourtAvailability(query = {}) {
     .query(`
       SELECT c.court_id, c.court_name, c.status, c.capacity,
              c.facility_id, f.name AS facility_name, f.address AS facility_address,
+             ISNULL(f.deposit_rate, 30) AS deposit_rate,
              c.sport_id, s.sport_name
       FROM courts c
       LEFT JOIN facilities f ON c.facility_id = f.facility_id
@@ -449,6 +450,7 @@ export async function getCourtAvailability(query = {}) {
     sportId: court.sport_id,
     sportName: court.sport_name || 'Thể thao',
     status: court.status || 'ACTIVE',
+    depositRate: Number(court.deposit_rate ?? 30),
     basePricePerHour: defaultBasePrice,
     date,
     prices: pricesRes.recordset.map((p) => ({
@@ -520,7 +522,8 @@ export async function calculateBookingQuote(data = {}) {
   const endMin = timeToMinutes(endTime);
   const durationMinutes = endMin - startMin;
   const durationHours = Number((durationMinutes / 60).toFixed(2));
-  const depositSuggested = Math.round(totalPrice * 0.3);
+  const depositRate = Number(availability.depositRate ?? 30);
+  const depositSuggested = Math.round(totalPrice * (depositRate / 100));
 
   // Kiểm tra có trùng với bookedSlots hoặc maintenanceSlots không
   const conflictBooking = availability.bookedSlots.find(
@@ -598,6 +601,7 @@ export async function calculateBookingQuote(data = {}) {
     dayType,
     isHoliday,
     totalPrice,
+    depositRate,
     depositSuggested,
     slotBreakdown,
     courtStatus: courtStatusUpper,
@@ -661,7 +665,10 @@ export async function calculateCartQuote(data = {}) {
   const totalDurationHours = Number(
     quotedItems.reduce((sum, it) => sum + Number(it.durationHours || 0), 0).toFixed(2)
   );
-  const totalDepositSuggested = Math.round(totalCartPrice * 0.3);
+  const totalDepositSuggested = quotedItems.reduce(
+    (sum, it) => sum + Number(it.depositSuggested || 0),
+    0
+  );
 
   return {
     totalItems: quotedItems.length,
@@ -757,6 +764,7 @@ export async function getBookingsByUser(user, filters = {}) {
         SELECT b.booking_id, b.court_id, b.user_id, b.customer_id, b.booking_date, b.start_time, b.end_time,
                b.total_price, b.deposit_amount, b.status, b.created_at,
                b.payment_status, b.payment_method, b.cancel_reason, b.cancelled_at, b.refund_amount,
+               COALESCE(b.deposit_rate_applied, f.deposit_rate, 30) AS deposit_rate,
                c.court_name, c.address AS court_address, c.facility_id, c.images AS court_images,
                c.sport_id, s.sport_name,
                f.name AS facility_name, f.address AS facility_address, f.phone AS facility_phone,
@@ -782,6 +790,7 @@ export async function getBookingsByUser(user, filters = {}) {
         SELECT b.booking_id, b.court_id, b.user_id, b.customer_id, b.booking_date, b.start_time, b.end_time,
                b.total_price, b.deposit_amount, b.status, b.created_at,
                b.payment_status, b.payment_method, b.cancel_reason, b.cancelled_at, b.refund_amount,
+               COALESCE(b.deposit_rate_applied, f.deposit_rate, 30) AS deposit_rate,
                c.court_name, c.address AS court_address, c.facility_id, c.images AS court_images,
                c.sport_id, s.sport_name,
                f.name AS facility_name, f.address AS facility_address, f.phone AS facility_phone,
@@ -807,6 +816,7 @@ export async function getBookingsByUser(user, filters = {}) {
         SELECT b.booking_id, b.court_id, b.user_id, b.customer_id, b.booking_date, b.start_time, b.end_time,
                b.total_price, b.deposit_amount, b.status, b.created_at,
                b.payment_status, b.payment_method, b.cancel_reason, b.cancelled_at, b.refund_amount,
+               COALESCE(b.deposit_rate_applied, f.deposit_rate, 30) AS deposit_rate,
                b.hold_expires_at,
                CASE
                  WHEN b.status = 'HOLD' AND b.hold_expires_at IS NOT NULL
@@ -897,6 +907,8 @@ export async function getBookingsByUser(user, filters = {}) {
       end_time: formatTimeStr(b.end_time),
       total_price: totalPrice,
       deposit_amount: depositAmount,
+      deposit_rate: Number(b.deposit_rate ?? 30),
+      expected_deposit: Math.round(totalPrice * (Number(b.deposit_rate ?? 30) / 100)),
       paid_amount: paidAmount,
       refunded_amount: refundedAmount,
       remaining_amount: remainingAmount,
@@ -1221,6 +1233,7 @@ export async function getBookingById(bookingId) {
       SELECT b.booking_id, b.court_id, b.user_id, b.customer_id, b.booking_date, b.start_time, b.end_time,
              b.total_price, b.deposit_amount, b.status, b.created_at,
              b.payment_status, b.payment_method, b.cancel_reason, b.cancelled_at, b.refund_amount,
+             COALESCE(b.deposit_rate_applied, f.deposit_rate, 30) AS deposit_rate,
              b.hold_expires_at,
              CASE
                WHEN b.status = 'HOLD' AND b.hold_expires_at IS NOT NULL
@@ -1263,6 +1276,10 @@ export async function getBookingById(bookingId) {
     end_time: formatTimeStr(booking.end_time),
     total_price: Number(booking.total_price || 0),
     deposit_amount: Number(booking.deposit_amount || 0),
+    deposit_rate: Number(booking.deposit_rate ?? 30),
+    expected_deposit: Math.round(
+      Number(booking.total_price || 0) * (Number(booking.deposit_rate ?? 30) / 100)
+    ),
     refund_amount: Number(booking.refund_amount || 0),
     holdSecondsRemaining:
       booking.hold_seconds_remaining === null || booking.hold_seconds_remaining === undefined
@@ -1500,6 +1517,7 @@ export async function createBooking(data, actorUser = null) {
   let created = null;
   let courtOwnerId = null;
   let courtNameForNotif = '';
+  let facilityDepositRate = 30;
 
   await withCourtLock(courtId, async () => {
     const transaction = new sql.Transaction(pool);
@@ -1514,7 +1532,8 @@ export async function createBooking(data, actorUser = null) {
         .input('courtId', Number(courtId))
         .query(`
           SELECT c.court_id, c.court_name, c.status, c.owner_id, c.facility_id,
-                 f.status AS facility_status
+                 f.status AS facility_status,
+                 ISNULL(f.deposit_rate, 30) AS deposit_rate
           FROM courts c WITH (UPDLOCK, HOLDLOCK)
           LEFT JOIN facilities f ON c.facility_id = f.facility_id
           WHERE c.court_id = @courtId
@@ -1527,6 +1546,7 @@ export async function createBooking(data, actorUser = null) {
 
       courtOwnerId = court.owner_id;
       courtNameForNotif = court.court_name;
+      facilityDepositRate = Number(court.deposit_rate ?? 30);
 
       if (actorRole === 'owner' && Number(court.owner_id) !== Number(actorUser.id)) {
         throw new AppError('Bạn không có quyền tạo lịch đặt trên sân của chủ sân khác.', 403);
@@ -1642,6 +1662,7 @@ export async function createBooking(data, actorUser = null) {
         .input('endTime', `${cleanEnd}:00`)
         .input('totalPrice', finalPrice)
         .input('depositAmount', finalDeposit)
+        .input('depositRateApplied', facilityDepositRate)
         .input('status', cleanStatus)
         .input('paymentStatus', initialPaymentStatus)
         .input('paymentMethod', cleanPaymentMethod)
@@ -1649,13 +1670,13 @@ export async function createBooking(data, actorUser = null) {
         .query(`
           INSERT INTO bookings (
             court_id, user_id, customer_id, booking_date, start_time, end_time,
-            total_price, deposit_amount, status, payment_status, payment_method,
+            total_price, deposit_amount, deposit_rate_applied, status, payment_status, payment_method,
             hold_expires_at, created_at, updated_at
           )
           OUTPUT INSERTED.*
           VALUES (
             @courtId, @userId, @customerId, @bookingDate, CAST(@startTime AS TIME), CAST(@endTime AS TIME),
-            @totalPrice, @depositAmount, @status, @paymentStatus, @paymentMethod,
+            @totalPrice, @depositAmount, @depositRateApplied, @status, @paymentStatus, @paymentMethod,
             CASE WHEN @status = 'HOLD' THEN DATEADD(MINUTE, @holdMinutes, GETDATE()) ELSE NULL END,
             GETDATE(), GETDATE()
           )
@@ -1729,7 +1750,7 @@ export async function createBooking(data, actorUser = null) {
           ? `Đã giữ chỗ đơn #SPL-${created.booking_id} (${HOLD_DURATION_MINUTES} phút)`
           : `Đặt sân #SPL-${created.booking_id} thành công`,
         content: isHoldBooking
-          ? `Khung giờ ${cleanStart} - ${cleanEnd} ngày ${cleanDate} tại "${courtNameForNotif}" đang được giữ cho bạn trong ${HOLD_DURATION_MINUTES} phút. Bạn hãy trả cọc 30% hoặc 100% để khoá lịch ngay (không cần chủ sân xác nhận); quá hạn khung giờ sẽ tự động mở lại. Tổng tiền: ${Number(created.total_price).toLocaleString('vi-VN')}đ.`
+          ? `Khung giờ ${cleanStart} - ${cleanEnd} ngày ${cleanDate} tại "${courtNameForNotif}" đang được giữ cho bạn trong ${HOLD_DURATION_MINUTES} phút. Bạn hãy trả cọc ${facilityDepositRate}% hoặc 100% để khoá lịch ngay (không cần chủ sân xác nhận); quá hạn khung giờ sẽ tự động mở lại. Tổng tiền: ${Number(created.total_price).toLocaleString('vi-VN')}đ.`
           : `Đơn đặt sân "${courtNameForNotif}" ngày ${cleanDate} (${cleanStart} - ${cleanEnd}) đã được tạo. Tổng tiền: ${Number(created.total_price).toLocaleString('vi-VN')}đ.`,
       });
     }
@@ -1844,11 +1865,7 @@ export async function initiateBookingPayment(bookingId, data = {}, actorUser = n
   const allowedMethods = ['VNPAY', 'MOMO', 'VIETQR', 'BANK_TRANSFER', 'CASH'];
   const paymentMethod = allowedMethods.includes(rawMethod) ? rawMethod : 'VNPAY';
 
-  const paymentType =
-    (data.paymentType || 'FULL_PAYMENT').toUpperCase() === 'DEPOSIT'
-      ? 'DEPOSIT'
-      : 'FULL_PAYMENT';
-
+  const rawPayType = (data.paymentType || 'FULL_PAYMENT').toUpperCase();
   const pool = await getPool();
   const paidRes = await pool
     .request()
@@ -1867,14 +1884,26 @@ export async function initiateBookingPayment(bookingId, data = {}, actorUser = n
   );
   const totalPrice = Number(booking.total_price || 0);
   const remainingAmount = Math.max(0, totalPrice - alreadyPaid);
+  const depositRate = Number(booking.deposit_rate ?? 30);
 
   if (remainingAmount <= 0) {
     throw new AppError('Đơn đặt sân này đã được thanh toán đầy đủ.', 400);
   }
 
+  // [S4-16] Nếu đã thanh toán cọc trước đó -> tự động chuyển sang thanh toán phần còn lại (REMAINING_PAYMENT)
+  const isRemainingPayment = alreadyPaid > 0;
+  const paymentType = isRemainingPayment
+    ? 'REMAINING_PAYMENT'
+    : rawPayType === 'DEPOSIT' && depositRate > 0 && depositRate < 100
+      ? 'DEPOSIT'
+      : 'FULL_PAYMENT';
+
   let amountToPay = remainingAmount;
   if (paymentType === 'DEPOSIT' && alreadyPaid === 0) {
-    amountToPay = Math.max(10000, Math.round(totalPrice * 0.3));
+    amountToPay = Math.min(
+      remainingAmount,
+      Math.max(10000, Math.round(totalPrice * (depositRate / 100)))
+    );
   }
   if (data.amount && Number(data.amount) > 0) {
     amountToPay = Math.min(remainingAmount, Math.round(Number(data.amount)));
@@ -1896,6 +1925,13 @@ export async function initiateBookingPayment(bookingId, data = {}, actorUser = n
     resultCode: '24',
   });
 
+  const paymentTypeLabel =
+    paymentType === 'DEPOSIT'
+      ? `đặt cọc ${depositRate}%`
+      : paymentType === 'REMAINING_PAYMENT'
+        ? 'phần tiền còn lại (tất toán đơn)'
+        : 'toàn bộ 100%';
+
   // Lưu giao dịch ở trạng thái PENDING để đối soát khi Webhook gọi về
   const txInsert = await pool
     .request()
@@ -1906,10 +1942,7 @@ export async function initiateBookingPayment(bookingId, data = {}, actorUser = n
     .input('method', paymentMethod)
     .input('orderCode', orderCode)
     .input('signature', successSignature)
-    .input(
-      'note',
-      `Khởi tạo thanh toán ${paymentType === 'DEPOSIT' ? 'đặt cọc 30%' : 'toàn bộ 100%'} qua ${paymentMethod}`
-    )
+    .input('note', `Khởi tạo thanh toán ${paymentTypeLabel} qua ${paymentMethod}`)
     .query(`
       INSERT INTO transactions (
         booking_id, user_id, amount, transaction_type, payment_method,
@@ -1946,6 +1979,9 @@ export async function initiateBookingPayment(bookingId, data = {}, actorUser = n
     startTime: booking.start_time,
     endTime: booking.end_time,
     totalPrice,
+    depositRate,
+    expectedDeposit: Math.round(totalPrice * (depositRate / 100)),
+    isRemainingPayment,
     alreadyPaid,
     amount: amountToPay,
     remainingAfterPay: Math.max(0, remainingAmount - amountToPay),
@@ -2397,9 +2433,10 @@ export async function getVietQrFallbackForBooking(bookingId, query = {}) {
 
   const netPaid = Math.max(paidAmount - refundedAmount, Number(booking.deposit_amount || 0));
   const remaining = Math.max(0, Number(booking.total_price || 0) - netPaid);
+  const depositRate = Number(booking.deposit_rate ?? 30);
   const amount =
-    query.paymentType === 'DEPOSIT' && netPaid === 0
-      ? Math.round(Number(booking.total_price || 0) * 0.3)
+    query.paymentType === 'DEPOSIT' && netPaid === 0 && depositRate > 0 && depositRate < 100
+      ? Math.round(Number(booking.total_price || 0) * (depositRate / 100))
       : remaining || Number(booking.total_price || 0);
 
   return buildVietQrFallbackPayload({
@@ -3032,4 +3069,285 @@ export async function deleteMaintenance(user, maintenanceId) {
  */
 export async function deleteBooking(bookingId, data = {}, actorUser = null) {
   return cancelBookingWithRefund(bookingId, data, actorUser);
+}
+
+/**
+ * ============================================================================
+ * [WBS 5.2.5 - S4-16] THANH TOÁN PHẦN CÒN LẠI TẠI QUẦY & ĐỐI SOÁT TIỀN CỌC
+ * ============================================================================
+ */
+
+/**
+ * Chủ sân / Nhân viên thu phần tiền còn lại tại quầy (CASH / BANK_TRANSFER / VIETQR / MOMO / VNPAY)
+ * và tự động đối soát trạng thái thanh toán (PAID / DEPOSIT_PAID) với đơn đặt sân.
+ */
+export async function settleRemainingBalance(bookingId, data = {}, actorUser = null) {
+  const cleanId = Number(bookingId);
+  if (!cleanId || Number.isNaN(cleanId)) {
+    throw new AppError('Mã đơn đặt sân không hợp lệ.', 400);
+  }
+
+  const actorRole = (actorUser?.role || '').toLowerCase();
+  if (!['owner', 'staff', 'admin'].includes(actorRole)) {
+    throw new AppError(
+      'Chỉ Chủ sân hoặc Nhân viên mới được phép xác nhận thu phần tiền còn lại tại quầy.',
+      403
+    );
+  }
+
+  const pool = await getPool();
+  const booking = await getBookingById(cleanId);
+  if (!booking) {
+    throw new AppError('Không tìm thấy đơn đặt sân.', 404);
+  }
+
+  const currentStatus = (booking.status || 'PENDING').toUpperCase();
+  if (['CANCELLED', 'EXPIRED', 'NO-SHOW'].includes(currentStatus)) {
+    throw new AppError(
+      `Không thể thu phần tiền còn lại cho đơn đã ở trạng thái ${currentStatus}.`,
+      400
+    );
+  }
+
+  const paidTxSum = (booking.transactions || [])
+    .filter((t) => t.status === 'SUCCESS' && t.transaction_type !== 'REFUND')
+    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+  const refundTxSum = (booking.transactions || [])
+    .filter((t) => t.status === 'SUCCESS' && t.transaction_type === 'REFUND')
+    .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+
+  const alreadyPaid = Math.max(
+    0,
+    Math.max(paidTxSum, Number(booking.deposit_amount || 0)) - refundTxSum
+  );
+  const totalPrice = Number(booking.total_price || 0);
+  const remainingBefore = Math.max(0, totalPrice - alreadyPaid);
+
+  if (remainingBefore <= 0) {
+    throw new AppError('Đơn đặt sân này đã thanh toán đủ 100%, không còn công nợ cần thu.', 400);
+  }
+
+  const requestedAmount =
+    data.amount !== undefined && data.amount !== null && data.amount !== ''
+      ? Math.round(Number(data.amount))
+      : remainingBefore;
+
+  if (Number.isNaN(requestedAmount) || requestedAmount <= 0) {
+    throw new AppError('Số tiền thu phải lớn hơn 0.', 400);
+  }
+  if (requestedAmount > remainingBefore) {
+    throw new AppError(
+      `Số tiền thu (${requestedAmount.toLocaleString('vi-VN')}đ) vượt quá số tiền còn lại (${remainingBefore.toLocaleString('vi-VN')}đ).`,
+      400
+    );
+  }
+
+  const allowedMethods = ['CASH', 'BANK_TRANSFER', 'VIETQR', 'MOMO', 'VNPAY'];
+  const cleanMethod = allowedMethods.includes(String(data.paymentMethod || 'CASH').toUpperCase())
+    ? String(data.paymentMethod || 'CASH').toUpperCase()
+    : 'CASH';
+  const txType = alreadyPaid > 0 ? 'REMAINING_PAYMENT' : 'FULL_PAYMENT';
+  const orderCode = `BAL-SPL${cleanId}-${Date.now()}`;
+  const note =
+    (data.note || '').trim() ||
+    `Thu ${alreadyPaid > 0 ? 'phần còn lại' : 'tiền sân'} tại quầy qua ${cleanMethod} bởi ${
+      actorUser?.fullName || actorRole.toUpperCase()
+    }`;
+
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin(sql.ISOLATION_LEVEL.READ_COMMITTED);
+
+  let insertedTx = null;
+  try {
+    const txRes = await new sql.Request(transaction)
+      .input('bookingId', cleanId)
+      .input('userId', booking.user_id || actorUser?.id || null)
+      .input('amount', requestedAmount)
+      .input('txType', txType)
+      .input('method', cleanMethod)
+      .input('orderCode', orderCode)
+      .input('note', note)
+      .query(`
+        INSERT INTO transactions (
+          booking_id, user_id, amount, transaction_type, payment_method,
+          status, order_code, gateway_trans_id, note, created_at, updated_at
+        )
+        OUTPUT INSERTED.*
+        VALUES (
+          @bookingId, @userId, @amount, @txType, @method,
+          'SUCCESS', @orderCode, @orderCode, @note, GETDATE(), GETDATE()
+        )
+      `);
+    insertedTx = txRes.recordset[0];
+
+    const newPaidTotal = Math.min(totalPrice, alreadyPaid + requestedAmount);
+    const nextPaymentStatus = newPaidTotal >= totalPrice ? 'PAID' : 'DEPOSIT_PAID';
+    const nextBookingStatus =
+      data.markCompleted && ['CONFIRMED', 'CHECKED-IN', 'PENDING'].includes(currentStatus)
+        ? 'COMPLETED'
+        : currentStatus === 'HOLD' || currentStatus === 'PENDING'
+          ? 'CONFIRMED'
+          : currentStatus;
+
+    await new sql.Request(transaction)
+      .input('bookingId', cleanId)
+      .input('depositAmount', newPaidTotal)
+      .input('paymentStatus', nextPaymentStatus)
+      .input('paymentMethod', cleanMethod)
+      .input('status', nextBookingStatus)
+      .query(`
+        UPDATE bookings
+        SET deposit_amount = @depositAmount,
+            payment_status = @paymentStatus,
+            payment_method = COALESCE(payment_method, @paymentMethod),
+            status = @status,
+            hold_expires_at = NULL,
+            updated_at = GETDATE()
+        WHERE booking_id = @bookingId
+      `);
+
+    await transaction.commit();
+  } catch (err) {
+    try {
+      await transaction.rollback();
+    } catch {}
+    throw err;
+  }
+
+  const updatedBooking = await getBookingById(cleanId);
+  const newRemaining = Math.max(0, totalPrice - (alreadyPaid + requestedAmount));
+
+  if (booking.user_id) {
+    await createNotificationSafe(pool, {
+      userId: booking.user_id,
+      type: 'PAYMENT',
+      link: `/bookings?bookingId=${cleanId}`,
+      title:
+        newRemaining === 0
+          ? `Tất toán 100% đơn #SPL-${cleanId}`
+          : `Ghi nhận thanh toán đơn #SPL-${cleanId}`,
+      content: `Quầy sân "${booking.court_name}" đã thu ${requestedAmount.toLocaleString('vi-VN')}đ qua ${cleanMethod}. ${
+        newRemaining === 0
+          ? 'Đơn đặt sân của bạn đã được đối soát thanh toán đầy đủ 100%!'
+          : `Số tiền còn lại: ${newRemaining.toLocaleString('vi-VN')}đ.`
+      }`,
+    });
+  }
+
+  return {
+    transaction: insertedTx,
+    collectedAmount: requestedAmount,
+    previousPaid: alreadyPaid,
+    totalPaid: alreadyPaid + requestedAmount,
+    remainingAfter: newRemaining,
+    booking: updatedBooking,
+  };
+}
+
+/**
+ * [WBS 5.2.5 - S4-16] Báo cáo Đối soát Tiền cọc, Thanh toán phần còn lại & Công nợ đơn đặt sân
+ * cho Chủ sân (OWNER) và Nhân viên (STAFF).
+ */
+export async function getBookingReconciliation(user, filters = {}) {
+  const bookings = await getBookingsByUser(user, filters);
+
+  const items = bookings.map((b) => {
+    const txs = b.transactions || [];
+    const depositTxSum = txs
+      .filter((t) => t.status === 'SUCCESS' && t.transaction_type === 'DEPOSIT')
+      .reduce((s, t) => s + Number(t.amount || 0), 0);
+    const remainingTxSum = txs
+      .filter((t) => t.status === 'SUCCESS' && t.transaction_type === 'REMAINING_PAYMENT')
+      .reduce((s, t) => s + Number(t.amount || 0), 0);
+    const fullTxSum = txs
+      .filter((t) => t.status === 'SUCCESS' && t.transaction_type === 'FULL_PAYMENT')
+      .reduce((s, t) => s + Number(t.amount || 0), 0);
+    const refundTxSum = txs
+      .filter((t) => t.status === 'SUCCESS' && t.transaction_type === 'REFUND')
+      .reduce((s, t) => s + Number(t.amount || 0), 0);
+
+    const totalTxCollected = depositTxSum + remainingTxSum + fullTxSum;
+    const netTxCollected = Math.max(0, totalTxCollected - refundTxSum);
+    const totalPrice = Number(b.total_price || 0);
+    const depositRate = Number(b.deposit_rate ?? 30);
+    const expectedDeposit = Math.round(totalPrice * (depositRate / 100));
+    const statusUpper = (b.status || '').toUpperCase();
+    const isCancelledOrExpired = ['CANCELLED', 'EXPIRED'].includes(statusUpper);
+    const outstandingBalance = isCancelledOrExpired
+      ? 0
+      : Math.max(0, totalPrice - Math.max(netTxCollected, Number(b.deposit_amount || 0) - refundTxSum));
+
+    const recordedDepositCol = Number(b.deposit_amount || 0);
+    // Kiểm tra lệch đối soát giữa cột bookings.deposit_amount và tổng giao dịch transactions (nếu đã có tx)
+    const txDiscrepancy =
+      txs.filter((t) => t.status === 'SUCCESS').length > 0
+        ? Math.abs(recordedDepositCol - Math.min(totalPrice, totalTxCollected))
+        : 0;
+
+    let reconciliationState = 'UNPAID';
+    if (isCancelledOrExpired) {
+      reconciliationState = refundTxSum > 0 ? 'REFUNDED' : 'CANCELLED';
+    } else if (outstandingBalance === 0 && totalPrice > 0) {
+      reconciliationState = txDiscrepancy > 1000 ? 'DISCREPANCY' : 'RECONCILED_PAID';
+    } else if (netTxCollected > 0 || recordedDepositCol > 0) {
+      reconciliationState = 'DEPOSIT_PAID_PENDING_BALANCE';
+    }
+
+    return {
+      bookingId: b.booking_id,
+      bookingCode: `#SPL-${b.booking_id}`,
+      facilityId: b.facility_id,
+      facilityName: b.facility_name || 'Cơ sở SportLink',
+      courtId: b.court_id,
+      courtName: b.court_name,
+      sportName: b.sport_name,
+      playerName: b.player_name || 'Khách vãng lai',
+      playerPhone: b.player_phone || '',
+      bookingDate: b.booking_date,
+      startTime: b.start_time,
+      endTime: b.end_time,
+      bookingStatus: statusUpper,
+      paymentStatus: b.payment_status,
+      paymentMethod: b.payment_method,
+      depositRate,
+      expectedDeposit,
+      totalPrice,
+      depositCollected: depositTxSum,
+      remainingCollected: remainingTxSum + fullTxSum,
+      totalCollected: Math.max(totalTxCollected, recordedDepositCol),
+      refundedAmount: Math.max(refundTxSum, Number(b.refund_amount || 0)),
+      netCollected: Math.max(netTxCollected, Math.max(0, recordedDepositCol - refundTxSum)),
+      outstandingBalance,
+      txDiscrepancy,
+      isBalanced: txDiscrepancy <= 1000,
+      reconciliationState,
+      transactionCount: txs.filter((t) => t.status === 'SUCCESS').length,
+      transactions: txs,
+    };
+  });
+
+  const filteredItems =
+    filters.reconciliationState && filters.reconciliationState !== 'ALL'
+      ? items.filter((it) => it.reconciliationState === String(filters.reconciliationState).toUpperCase())
+      : items;
+
+  const summary = {
+    totalBookings: filteredItems.length,
+    totalBookingValue: filteredItems
+      .filter((i) => !['CANCELLED', 'REFUNDED'].includes(i.reconciliationState))
+      .reduce((s, i) => s + i.totalPrice, 0),
+    totalDepositCollected: filteredItems.reduce((s, i) => s + i.depositCollected, 0),
+    totalRemainingCollected: filteredItems.reduce((s, i) => s + i.remainingCollected, 0),
+    totalRefunded: filteredItems.reduce((s, i) => s + i.refundedAmount, 0),
+    totalNetCollected: filteredItems.reduce((s, i) => s + i.netCollected, 0),
+    totalOutstanding: filteredItems.reduce((s, i) => s + i.outstandingBalance, 0),
+    reconciledPaidCount: filteredItems.filter((i) => i.reconciliationState === 'RECONCILED_PAID').length,
+    depositPendingBalanceCount: filteredItems.filter(
+      (i) => i.reconciliationState === 'DEPOSIT_PAID_PENDING_BALANCE'
+    ).length,
+    unpaidCount: filteredItems.filter((i) => i.reconciliationState === 'UNPAID').length,
+    discrepancyCount: filteredItems.filter((i) => !i.isBalanced).length,
+  };
+
+  return { summary, items: filteredItems };
 }

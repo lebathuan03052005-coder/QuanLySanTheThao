@@ -84,6 +84,22 @@ export async function updateFacilityStatus(req, res, next) {
   }
 }
 
+export async function updateFacilityDepositRate(req, res, next) {
+  try {
+    const ownerId = req.user.id;
+    const facilityId = parseInt(req.params.id);
+    const depositRate = req.body.depositRate ?? req.body.deposit_rate;
+    const updated = await facilityService.updateFacilityDepositRate(facilityId, ownerId, depositRate);
+    res.json({
+      success: true,
+      message: `Đã cập nhật tỷ lệ đặt cọc của cơ sở thành ${updated.deposit_rate}%.`,
+      data: updated,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 // ====================== Sub-court Controllers ======================
 
 export async function getCourtsByFacility(req, res, next) {

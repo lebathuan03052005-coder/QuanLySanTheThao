@@ -24,6 +24,9 @@ import { useAuthStore } from "./shared/stores/authStore";
 import NotificationToast from "./shared/components/NotificationToast";
 import GlobalConfirmHost from "./shared/components/GlobalConfirmHost";
 import HelpPages from "./features/support/HelpPages";
+import TeamsPage from "./features/teams/TeamsPage";
+import RankingsChallengesPage from "./features/teams/RankingsChallengesPage";
+import OwnerSettingsReconciliationPage from "./features/booking/OwnerSettingsReconciliationPage";
 
 function PlayerRouteGuard() {
   return <PlayerLayout />;
@@ -68,6 +71,8 @@ export default function App() {
           <Route path="matches" element={<MatchListPage />} />
           <Route path="matches/create" element={<MatchListPage openCreateOnLoad />} />
           <Route path="matches/:id" element={<MatchListPage />} />
+          <Route path="teams" element={<TeamsPage />} />
+          <Route path="rankings" element={<RankingsChallengesPage />} />
           <Route path="news" element={<div className="p-8 text-center text-gray-500">Khu vực tin tức thể thao SportLink</div>} />
           <Route path="faq" element={<HelpPages />} />
           <Route path="rules" element={<HelpPages />} />
@@ -110,11 +115,7 @@ export default function App() {
           />
           <Route
             path="settings"
-            element={
-              <div className="p-4 text-gray-700 font-medium">
-                Cài đặt cụm sân (Owner)
-              </div>
-            }
+            element={<OwnerSettingsReconciliationPage />}
           />
           <Route
             path="support"
