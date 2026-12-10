@@ -19,7 +19,7 @@ import {
   timeToMinutes,
 } from '../../shared/utils/bookingTime';
 import AppIcon from '../../shared/components/AppIcon';
-import { AlertTriangle, ArrowLeft, ArrowRight, Building2, Clock, Goal, Landmark, MapPin, ShoppingCart, Star, Wrench, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Building2, Check, Clock, CreditCard, Goal, HelpCircle, Landmark, MapPin, RotateCcw, ShoppingCart, Star, Wrench, X } from 'lucide-react';
 import { flyToCart } from '../../shared/utils/flyToCart';
 
 // Số sân hiển thị trên mỗi trang danh sách sân
@@ -36,6 +36,9 @@ export default function CourtListPage() {
   const [courts, setCourts] = useState<CourtItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
+
+  // Hướng dẫn thao tác đặt sân (mở từ nút dấu hỏi ở tiêu đề)
+  const [showGuide, setShowGuide] = useState(false);
 
   // Modal đặt sân nhanh
   const [bookingCourt, setBookingCourt] = useState<CourtItem | null>(null);
@@ -260,12 +263,23 @@ export default function CourtListPage() {
           </p>
         </div>
 
-        <Link
-          to="/"
-          className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 px-4 py-2 rounded-xl border border-blue-200 self-start sm:self-auto"
-        >
-          <AppIcon icon={ArrowLeft} /> Quay lại Trang chủ
-        </Link>
+        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setShowGuide(true)}
+            title="Hướng dẫn đặt sân"
+            aria-label="Hướng dẫn đặt sân"
+            className="h-10 w-10 shrink-0 rounded-full bg-gray-100 hover:bg-gray-200 border border-gray-300 text-gray-700 flex items-center justify-center transition cursor-pointer"
+          >
+            <HelpCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+          </button>
+          <Link
+            to="/"
+            className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 px-4 py-2 rounded-xl border border-blue-200"
+          >
+            <AppIcon icon={ArrowLeft} /> Quay lại Trang chủ
+          </Link>
+        </div>
       </div>
 
       {/* Thanh bộ lọc tìm kiếm */}
@@ -731,7 +745,161 @@ export default function CourtListPage() {
         </div>
       )}
 
+      {/* Hướng dẫn thao tác đặt sân (mở từ nút dấu hỏi ở tiêu đề) */}
+      {showGuide && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm"
+          onClick={() => setShowGuide(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Hướng dẫn đặt sân"
+            className="bg-white w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-3xl shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative">
+              <img
+                src="/dat-san-guide.jpg"
+                alt="Minh họa sân bóng, lịch đặt sân và thanh toán"
+                className="w-full h-36 sm:h-48 object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-900/85 via-slate-900/20 to-transparent" />
+              <button
+                type="button"
+                onClick={() => setShowGuide(false)}
+                aria-label="Đóng hướng dẫn"
+                className="absolute top-3 right-3 h-8 w-8 rounded-full bg-white/90 hover:bg-white text-slate-700 flex items-center justify-center shadow-md transition cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <div className="absolute bottom-3 left-4 right-4 text-white">
+                <h3 className="text-lg sm:text-xl font-black">
+                  Hướng dẫn đặt sân
+                </h3>
+                <p className="text-[11px] sm:text-xs text-slate-200">
+                  5 bước từ chọn sân đến nhận sân
+                </p>
+              </div>
+            </div>
 
+            <div className="p-4 sm:p-5 space-y-4">
+              {/* Sơ đồ luồng */}
+              <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-slate-50 border border-slate-200 p-3 text-[10px] sm:text-[11px] font-bold text-slate-700">
+                <span className="px-2 py-1 rounded-lg bg-blue-100 text-blue-800">
+                  Chọn sân
+                </span>
+                <ArrowRight className="h-3 w-3 text-slate-400" aria-hidden="true" />
+                <span className="px-2 py-1 rounded-lg bg-blue-100 text-blue-800">
+                  Chọn giờ
+                </span>
+                <ArrowRight className="h-3 w-3 text-slate-400" aria-hidden="true" />
+                <span className="px-2 py-1 rounded-lg bg-indigo-100 text-indigo-800">
+                  Giỏ đặt sân
+                </span>
+                <ArrowRight className="h-3 w-3 text-slate-400" aria-hidden="true" />
+                <span className="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800">
+                  Thanh toán cọc
+                </span>
+                <ArrowRight className="h-3 w-3 text-slate-400" aria-hidden="true" />
+                <span className="px-2 py-1 rounded-lg bg-emerald-600 text-white">
+                  Nhận sân
+                </span>
+              </div>
+
+              <ol className="space-y-2.5">
+                <li className="flex gap-3 p-3 rounded-2xl border border-slate-200 bg-white">
+                  <span className="h-9 w-9 shrink-0 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center">
+                    <Landmark className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <strong className="block text-xs sm:text-sm text-slate-900">
+                      Chọn sân và khung giờ
+                    </strong>
+                    <p className="text-[11px] sm:text-xs text-slate-600 mt-0.5 leading-relaxed">
+                      Bấm vào sân bạn muốn đặt. Chọn ngày, giờ bắt đầu và giờ
+                      kết thúc. Hệ thống báo giá ngay bên dưới.
+                    </p>
+                  </div>
+                </li>
+                <li className="flex gap-3 p-3 rounded-2xl border border-slate-200 bg-white">
+                  <span className="h-9 w-9 shrink-0 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
+                    <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <strong className="block text-xs sm:text-sm text-slate-900">
+                      Thêm vào giỏ đặt sân
+                    </strong>
+                    <p className="text-[11px] sm:text-xs text-slate-600 mt-0.5 leading-relaxed">
+                      Bấm <strong>Thêm vào giỏ đặt sân</strong>. Bạn có thể thêm
+                      nhiều khung giờ hoặc nhiều sân trong cùng một lần.
+                    </p>
+                  </div>
+                </li>
+                <li className="flex gap-3 p-3 rounded-2xl border border-slate-200 bg-white">
+                  <span className="h-9 w-9 shrink-0 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                    <CreditCard className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <strong className="block text-xs sm:text-sm text-slate-900">
+                      Thanh toán cọc để giữ sân
+                    </strong>
+                    <p className="text-[11px] sm:text-xs text-slate-600 mt-0.5 leading-relaxed">
+                      Mở giỏ và bấm thanh toán. Trả <strong>30%</strong> hoặc{" "}
+                      <strong>100%</strong> trong 10 phút giữ chỗ. Trả xong đơn
+                      chuyển <strong>Đã xác nhận</strong>. Quá 10 phút, khung
+                      giờ tự mở lại.
+                    </p>
+                  </div>
+                </li>
+                <li className="flex gap-3 p-3 rounded-2xl border border-slate-200 bg-white">
+                  <span className="h-9 w-9 shrink-0 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <strong className="block text-xs sm:text-sm text-slate-900">
+                      Nhận sân
+                    </strong>
+                    <p className="text-[11px] sm:text-xs text-slate-600 mt-0.5 leading-relaxed">
+                      Vào <strong>Lịch đặt sân</strong> để xem mã đơn{" "}
+                      <strong>#SPL-...</strong> và biên lai. Đưa mã này cho chủ
+                      sân khi đến.
+                    </p>
+                  </div>
+                </li>
+                <li className="flex gap-3 p-3 rounded-2xl border border-slate-200 bg-white">
+                  <span className="h-9 w-9 shrink-0 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center">
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <strong className="block text-xs sm:text-sm text-slate-900">
+                      Hủy và hoàn tiền
+                    </strong>
+                    <p className="text-[11px] sm:text-xs text-slate-600 mt-0.5 leading-relaxed">
+                      Hủy trước giờ đá từ 2 giờ: hoàn 100%. Hủy sát giờ dưới 2
+                      giờ: hoàn 70%. Tiền hoàn về trong biên lai của đơn.
+                    </p>
+                  </div>
+                </li>
+              </ol>
+
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <p className="text-[11px] text-slate-500">
+                  Mọi thao tác thanh toán đều có hộp thoại xác nhận trước khi
+                  gửi.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowGuide(false)}
+                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold transition cursor-pointer"
+                >
+                  Đã hiểu
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

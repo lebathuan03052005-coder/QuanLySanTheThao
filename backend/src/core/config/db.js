@@ -13,6 +13,11 @@ const dbConfig = {
   options: {
     encrypt: true,
     trustServerCertificate: true,
+    // Toàn bộ cột DATETIME được ghi/đọc theo giờ địa phương của SQL Server
+    // (GETDATE()). Nếu để mặc định useUTC = true, các giá trị Date do Node gửi
+    // xuống bị quy đổi sang UTC trong khi GETDATE() vẫn trả giờ địa phương
+    // -> lệch 7 tiếng: kèo vừa tạo bị coi là đã qua giờ và tự động EXPIRED.
+    useUTC: false,
   },
   pool: {
     max: 50,

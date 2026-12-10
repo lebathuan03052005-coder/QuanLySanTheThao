@@ -6,12 +6,18 @@ import {
   type PlayerBookingItem,
 } from "./booking.api";
 import PaymentSandboxModal from "./PaymentSandboxModal";
+import {
+  fetchMyPenalties,
+  payPenalty,
+  type PenaltyItem,
+} from "../matches/match.api";
 import { useAuthStore } from "../../shared/stores/authStore";
 import { formatCurrency } from "../../shared/utils/format";
 import AppIcon from "../../shared/components/AppIcon";
 import {
   AlertTriangle,
   ArrowRight,
+  Banknote,
   Building2,
   CalendarDays,
   Check,
@@ -146,6 +152,12 @@ export default function PlayerBookingsPage() {
   const [receiptBooking, setReceiptBooking] =
     useState<PlayerBookingItem | null>(null);
 
+  // Phí hủy suất sát giờ (50% giá trị suất) còn nợ chủ kèo
+  const [penalties, setPenalties] = useState<PenaltyItem[]>([]);
+  const [penaltyTarget, setPenaltyTarget] = useState<PenaltyItem | null>(null);
+  const [payingPenalty, setPayingPenalty] = useState(false);
+  const [penaltyError, setPenaltyError] = useState<string | null>(null);
+
   // Modal Hủy đặt sân & Hoàn tiền tự động (S3-10)
   const [cancelTarget, setCancelTarget] = useState<PlayerBookingItem | null>(
     null,
@@ -162,8 +174,12 @@ export default function PlayerBookingsPage() {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const data = await getMyBookingsApi();
+      const [data, penaltyData] = await Promise.all([
+        getMyBookingsApi(),
+        fetchMyPenalties().catch(() => [] as PenaltyItem[]),
+      ]);
       setBookings(Array.isArray(data) ? data : []);
+      setPenalties(Array.isArray(penaltyData) ? penaltyData : []);
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
       setErrorMsg(
@@ -297,6 +313,25 @@ export default function PlayerBookingsPage() {
       rate,
       refundAmount,
     };
+  }
+
+  async function handlePayPenalty() {
+    if (!penaltyTarget) return;
+    setPayingPenalty(true);
+    setPenaltyError(null);
+    try {
+      const res = await payPenalty(penaltyTarget.transaction_id);
+      setBannerMsg(res.message);
+      setPenaltyTarget(null);
+      await loadBookings();
+    } catch (err: unknown) {
+      const e = err as { response?: { data?: { message?: string } } };
+      setPenaltyError(
+        e.response?.data?.message || "Không thể ghi nhận thanh toán phí này.",
+      );
+    } finally {
+      setPayingPenalty(false);
+    }
   }
 
   async function handleConfirmCancel(e: React.FormEvent) {
@@ -460,6 +495,116 @@ export default function PlayerBookingsPage() {
       {errorMsg && (
         <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-600 text-xs font-semibold">
           <AppIcon icon={AlertTriangle} /> {errorMsg}
+        </div>
+      )}
+
+      {/* Phí hủy suất sát giờ — khoản nợ riêng với chủ kèo, không nằm trong biên lai đơn sân */}
+      {penalties.length > 0 && (
+        <div className="bg-white rounded-3xl border border-amber-200 shadow-xs overflow-hidden">
+          <div className="px-5 py-4 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-black text-amber-900 flex items-center gap-1.5">
+                <AppIcon icon={AlertTriangle} /> Phí hủy suất sát giờ
+              </h3>
+              <p className="text-[11px] text-amber-800 mt-0.5">
+                Bạn rời kèo trong vòng 90 phút trước giờ đá. Phí bằng 50%
+                giá 1 suất của 1 người, nhân với số suất bạn giữ, và trả cho
+                chủ kèo. Nếu chủ kèo hủy kèo, phí bạn đã trả được hoàn lại.
+              </p>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-[11px] font-bold text-amber-900">
+              {
+                penalties.filter(
+                  (p) => (p.status || "").toUpperCase() === "PENDING",
+                ).length
+              }{" "}
+              khoản chưa thanh toán
+            </span>
+          </div>
+
+          <div className="divide-y divide-gray-100">
+            {penalties.map((p) => {
+              const status = (p.status || "").toUpperCase();
+              const paid = status === "SUCCESS";
+              const refunded = status === "REFUNDED";
+              const cancelled = status === "CANCELLED";
+              return (
+                <div
+                  key={p.transaction_id}
+                  className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-black px-2 py-0.5 rounded bg-gray-900 text-white">
+                        #M-{p.match_id ?? "?"}
+                      </span>
+                      {p.sport_name && (
+                        <span className="text-xs font-bold text-gray-700">
+                          {p.sport_name}
+                        </span>
+                      )}
+                      <span
+                        className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
+                          refunded
+                            ? "bg-purple-50 text-purple-700 border-purple-200"
+                            : paid
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : cancelled
+                                ? "bg-gray-100 text-gray-600 border-gray-300"
+                                : "bg-amber-50 text-amber-800 border-amber-300"
+                        }`}
+                      >
+                        {refunded
+                          ? "Đã hoàn phí"
+                          : paid
+                            ? "Đã trả chủ kèo"
+                            : cancelled
+                              ? "Kèo đã hủy"
+                              : "Chưa thanh toán"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-600">
+                      {p.court_name || "Sân thể thao"}
+                      {p.booking_date ? ` · ${p.booking_date}` : ""}
+                      {p.start_clock
+                        ? ` ${p.start_clock}${p.end_clock ? `-${p.end_clock}` : ""}`
+                        : ""}
+                    </p>
+                    <p className="text-[11px] text-gray-500">
+                      Chủ kèo: <strong>{p.host_name || "—"}</strong>
+                      {p.host_phone ? ` · ${p.host_phone}` : ""}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`text-base font-black ${
+                        refunded
+                          ? "text-purple-700"
+                          : cancelled
+                            ? "text-gray-400 line-through"
+                            : "text-amber-700"
+                      }`}
+                    >
+                      {formatCurrency(p.amount)}
+                    </span>
+                    {paid === false && refunded === false && cancelled === false && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPenaltyTarget(p);
+                          setPenaltyError(null);
+                        }}
+                        className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                      >
+                        <AppIcon icon={CreditCard} /> Thanh toán phí
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -819,6 +964,97 @@ export default function PlayerBookingsPage() {
       )}
 
       {/* ===================================================================== */}
+      {/* MODAL: THANH TOÁN PHÍ HỦY SUẤT SÁT GIỜ (50%)                          */}
+      {/* ===================================================================== */}
+      {penaltyTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+              <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-gray-100 space-y-4">
+                <div className="flex items-start justify-between pb-3 border-b border-gray-100">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase text-amber-600">
+                      Phí hủy suất sát giờ (50%)
+                    </span>
+                    <h3 className="text-lg font-black text-gray-900 mt-0.5">
+                      Ghi nhận trả phí kèo #M-{penaltyTarget.match_id ?? "?"}
+                    </h3>
+                    <p className="text-xs text-gray-500">
+                      {penaltyTarget.court_name || "Sân thể thao"}
+                      {penaltyTarget.booking_date
+                        ? ` · ${penaltyTarget.booking_date}`
+                        : ""}
+                      {penaltyTarget.start_clock
+                        ? ` ${penaltyTarget.start_clock}`
+                        : ""}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPenaltyTarget(null)}
+                    className="text-gray-400 hover:text-gray-700 text-lg p-1 cursor-pointer"
+                  >
+                    <AppIcon icon={X} />
+                  </button>
+                </div>
+
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between">
+                  <div>
+                    <span className="text-[11px] font-semibold text-amber-800 block">
+                      Số tiền phải trả
+                    </span>
+                    <span className="text-xl font-black text-amber-800">
+                      {formatCurrency(penaltyTarget.amount)}
+                    </span>
+                  </div>
+                  <div className="text-right text-[11px] text-amber-800">
+                    <span className="block">Người nhận</span>
+                    <strong>{penaltyTarget.host_name || "Chủ kèo"}</strong>
+                    {penaltyTarget.host_phone && (
+                      <span className="block">{penaltyTarget.host_phone}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4 space-y-1.5">
+                  <span className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
+                    <AppIcon icon={Banknote} /> Trả trực tiếp cho chủ kèo
+                  </span>
+                  <p className="text-[11px] text-gray-600 leading-relaxed">
+                    Hệ thống không thu tiền online cho khoản phí này. Bạn chuyển
+                    khoản hoặc đưa tiền mặt cho chủ kèo, rồi bấm xác nhận bên
+                    dưới. Hệ thống chỉ ghi nhận lại việc bạn đã trả.
+                  </p>
+                </div>
+
+                {penaltyError && (
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-medium">
+                    <AppIcon icon={AlertTriangle} /> {penaltyError}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                  <button
+                    type="button"
+                    onClick={() => setPenaltyTarget(null)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
+                  >
+                    Để sau
+                  </button>
+                  <button
+                    type="button"
+                    disabled={payingPenalty}
+                    onClick={handlePayPenalty}
+                    className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs transition disabled:opacity-50 cursor-pointer"
+                  >
+                    {payingPenalty
+                      ? "Đang ghi nhận..."
+                      : "Xác nhận đã trả chủ kèo"}
+                  </button>
+                </div>
+              </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
       {/* MODAL 1: CỔNG THANH TOÁN SANDBOX & PHƯƠNG ÁN DỰ PHÒNG VIETQR          */}
       {/* ===================================================================== */}
       {paymentModalBooking && (
@@ -926,6 +1162,7 @@ export default function PlayerBookingsPage() {
                 <div className="space-y-2">
                   {receiptBooking.transactions.map((tx) => {
                     const isRefund = tx.transaction_type === "REFUND";
+                    const isPenalty = tx.transaction_type === "PENALTY";
                     const isSuccess = tx.status === "SUCCESS";
                     return (
                       <div
@@ -938,17 +1175,21 @@ export default function PlayerBookingsPage() {
                               className={`px-2 py-0.5 rounded font-bold text-[10px] ${
                                 isRefund
                                   ? "bg-purple-100 text-purple-800"
-                                  : tx.transaction_type === "DEPOSIT"
-                                    ? "bg-blue-100 text-blue-800"
-                                    : "bg-emerald-100 text-emerald-800"
+                                  : isPenalty
+                                    ? "bg-amber-100 text-amber-800"
+                                    : tx.transaction_type === "DEPOSIT"
+                                      ? "bg-blue-100 text-blue-800"
+                                      : "bg-emerald-100 text-emerald-800"
                               }`}
                             >
                               {isRefund
                                 ? "HOÀN TIỀN (REFUND)"
-                                : tx.transaction_type === "DEPOSIT"
-                                  ? "ĐẶT CỌC (DEPOSIT)"
-                                  : tx.transaction_type === "REMAINING_PAYMENT"
-                                    ? "PHẦN CÒN LẠI (BALANCE)"
+                                : isPenalty
+                                  ? "PHÍ HỦY SÁT GIỜ (50%)"
+                                  : tx.transaction_type === "DEPOSIT"
+                                    ? "ĐẶT CỌC (DEPOSIT)"
+                                    : tx.transaction_type === "REMAINING_PAYMENT"
+                                      ? "PHẦN CÒN LẠI (BALANCE)"
                                     : "THANH TOÁN (FULL)"}
                             </span>
                             <span className="font-mono font-bold text-gray-800">
@@ -960,9 +1201,11 @@ export default function PlayerBookingsPage() {
                             className={`font-black text-sm ${
                               isRefund
                                 ? "text-purple-700"
-                                : isSuccess
-                                  ? "text-emerald-600"
-                                  : "text-gray-400 line-through"
+                                : isPenalty
+                                  ? "text-amber-700"
+                                  : isSuccess
+                                    ? "text-emerald-600"
+                                    : "text-gray-400 line-through"
                             }`}
                           >
                             {isRefund ? "+" : ""}

@@ -9,6 +9,7 @@
     "start": "node src/app.js",
     "db:migrate": "node --env-file=.env src/scripts/migrate_sprint2.js",
     "db:migrate:reputation": "node --env-file=.env src/scripts/migrate_reputation.js",
+    "db:migrate:joinrequests": "node --env-file=.env src/scripts/migrate_match_join_requests.js",
     "db:migrate:sprint4": "node --env-file=.env src/scripts/migrate_sprint4_luan.js",
     "db:seed": "node --env-file=.env src/scripts/seed_sprint2.js",
     "test:sprint2": "node --env-file=.env src/scripts/test_sprint2_specs.js",

@@ -597,9 +597,12 @@ export async function getUserById(userId) {
     // ignore if bookings table not ready
   }
 
-  const dobStr = user.dob
-    ? new Date(user.dob).toISOString().slice(0, 10)
-    : null;
+  let dobStr = null;
+  if (user.dob) {
+    const dob = new Date(user.dob);
+    const pad = (n) => String(n).padStart(2, '0');
+    dobStr = `${dob.getFullYear()}-${pad(dob.getMonth() + 1)}-${pad(dob.getDate())}`;
+  }
 
   return {
     id: user.user_id,
@@ -638,16 +641,24 @@ export async function updateProfile(userId, data = {}) {
     throw new AppError('Không tìm thấy tài khoản người dùng.', 404);
   }
 
-  const fullName =
-    data.fullName !== undefined ? String(data.fullName).trim() : current.fullName;
+  const cleanStr = (v) => {
+    if (v === undefined || v === null) return null;
+    const s = String(v).trim();
+    return s === '' || s.toLowerCase() === 'null' ? null : s;
+  };
+
+  const incomingFullName = cleanStr(data.fullName);
+  const fullName = incomingFullName || cleanStr(current.fullName);
   if (!fullName) {
     throw new AppError('Họ và tên không được để trống.', 400);
   }
 
   const phone =
     data.phone !== undefined
-      ? String(data.phone).trim().replace(/\s+/g, '')
-      : current.phone;
+      ? data.phone === null
+        ? null
+        : String(data.phone).trim().replace(/\s+/g, '') || null
+      : cleanStr(current.phone);
 
   if (phone && !/^(0|\+84)[0-9]{8,10}$/.test(phone)) {
     throw new AppError('Số điện thoại không hợp lệ (cần 10 chữ số, ví dụ: 0912345678).', 400);
@@ -665,15 +676,15 @@ export async function updateProfile(userId, data = {}) {
     }
   }
 
-  const gender = data.gender !== undefined ? String(data.gender).trim() : current.gender;
+  const gender = data.gender !== undefined ? cleanStr(data.gender) : cleanStr(current.gender);
   const dobInput = data.dateOfBirth !== undefined ? data.dateOfBirth : data.dob;
-  const dob =
-    dobInput !== undefined && String(dobInput).trim() !== ''
-      ? String(dobInput).trim().slice(0, 10)
-      : null;
-  const address =
-    data.address !== undefined ? String(data.address).trim() : current.address;
-  const bio = data.bio !== undefined ? String(data.bio).trim() : current.bio;
+  const rawDob = cleanStr(dobInput);
+  const dob = rawDob ? rawDob.slice(0, 10) : null;
+  if (dob && !/^\d{4}-\d{2}-\d{2}$/.test(dob)) {
+    throw new AppError('Ngày sinh không hợp lệ (định dạng YYYY-MM-DD).', 400);
+  }
+  const address = data.address !== undefined ? cleanStr(data.address) : cleanStr(current.address);
+  const bio = data.bio !== undefined ? cleanStr(data.bio) : cleanStr(current.bio);
 
   // Môn yêu thích: chuẩn hóa về danh sách sport_id (nhận cả id lẫn tên môn)
   let favValues;

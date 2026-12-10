@@ -59,6 +59,10 @@ export interface Match {
   isHost?: boolean;
   isJoined?: boolean;
   participants?: MatchParticipant[];
+  /** Phí hủy suất sát giờ (50% giá trị suất) khi rời kèo đã chốt trong vòng 90 phút */
+  leaveFee?: number;
+  leaveFeeTransactionId?: number | null;
+  minutesUntilStart?: number | null;
 }
 
 export interface AvailableMatchCourt {
@@ -158,7 +162,9 @@ export async function createMatch(data: CreateMatchPayload): Promise<{
   match: Match;
   message: string;
 }> {
-  const res = await api.post('/matches', data);
+  const res = await api.post('/matches', data, {
+    headers: { 'X-Skip-Confirm': '1' },
+  });
   return {
     match: res.data.data,
     message: res.data.message || 'Tạo kèo thành công!',
@@ -181,7 +187,9 @@ export async function joinMatch(
   match?: Match;
   autoConfirmedBookingId?: number | null;
 }> {
-  const res = await api.post(`/matches/${matchId}/join`, payload || {});
+  const res = await api.post(`/matches/${matchId}/join`, payload || {}, {
+    headers: { 'X-Skip-Confirm': '1' },
+  });
   return {
     message: res.data.message || 'Tham gia kèo thành công!',
     match: res.data.data?.match,
@@ -190,11 +198,63 @@ export async function joinMatch(
 }
 
 /**
- * Rời kèo đấu khi kèo còn đang mở.
+ * Rời kèo đấu. Kèo đã chốt mà rời trong vòng 90 phút trước giờ đá sẽ bị tính 50% giá trị suất.
  */
 export async function leaveMatch(matchId: number): Promise<Match> {
-  const res = await api.post(`/matches/${matchId}/leave`);
+  const res = await api.post(`/matches/${matchId}/leave`, undefined, {
+    headers: { 'X-Skip-Confirm': '1' },
+  });
   return res.data.data;
+}
+
+/**
+ * Phí hủy suất sát giờ (50% giá trị suất) mà người chơi còn nợ chủ kèo.
+ */
+export interface PenaltyItem {
+  transaction_id: number;
+  match_id: number | null;
+  amount: number;
+  status: 'PENDING' | 'SUCCESS' | string;
+  payment_method: string;
+  order_code: string;
+  note?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  match_status?: string | null;
+  booking_date?: string | null;
+  start_clock?: string | null;
+  end_clock?: string | null;
+  court_name?: string | null;
+  sport_name?: string | null;
+  host_id?: number | null;
+  host_name?: string | null;
+  host_phone?: string | null;
+}
+
+/**
+ * Lấy danh sách phí hủy sát giờ của người chơi đang đăng nhập.
+ */
+export async function fetchMyPenalties(): Promise<PenaltyItem[]> {
+  const res = await api.get('/matches/penalties');
+  return res.data.data || [];
+}
+
+/**
+ * Ghi nhận người chơi đã trả phí hủy sát giờ trực tiếp cho chủ kèo.
+ * Đây là ghi nhận thủ công, không đi qua cổng thanh toán.
+ */
+export async function payPenalty(
+  transactionId: number
+): Promise<{ message: string; penalty: PenaltyItem }> {
+  const res = await api.post(
+    `/matches/penalties/${transactionId}/pay`,
+    {},
+    { headers: { 'X-Skip-Confirm': '1' } }
+  );
+  return {
+    message: res.data.message || 'Đã ghi nhận bạn trả phí trực tiếp cho chủ kèo.',
+    penalty: res.data.data?.penalty,
+  };
 }
 
 /**
@@ -207,9 +267,84 @@ export async function cancelMatch(
   message: string;
   releasedBookingId?: number | null;
 }> {
-  const res = await api.post(`/matches/${matchId}/cancel`, { reason });
+  const res = await api.post(
+    `/matches/${matchId}/cancel`,
+    { reason },
+    { headers: { 'X-Skip-Confirm': '1' } }
+  );
   return {
     message: res.data.message || 'Đã hủy kèo đấu và giải phóng sân.',
     releasedBookingId: res.data.data?.releasedBookingId,
   };
+}
+
+/* ============================================================================
+ * [5.1] YÊU CẦU THAM GIA KÈO — CHỦ KÈO DUYỆT / TỪ CHỐI
+ * ========================================================================== */
+
+export type MatchJoinRequestStatus =
+  | 'PENDING'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'CANCELLED'
+  | 'EXPIRED';
+
+export interface MatchJoinRequest {
+  requestId: number;
+  matchId: number;
+  userId: number;
+  status: MatchJoinRequestStatus;
+  note: string;
+  responseNote: string;
+  respondedBy: number | null;
+  respondedAt: string | null;
+  createdAt: string | null;
+  fullName?: string | null;
+  email?: string | null;
+  avatarUrl?: string | null;
+  phone?: string | null;
+  reputationScore?: number | null;
+  reputationTier?: string | null;
+}
+
+/** Người chơi gửi yêu cầu tham gia kèo đấu (chờ chủ kèo duyệt). */
+export async function requestJoinMatchApi(
+  matchId: number,
+  payload: { note?: string } = {},
+): Promise<{ message: string; data: MatchJoinRequest }> {
+  const res = await api.post(`/matches/${matchId}/join-requests`, payload, {
+    headers: { 'X-Skip-Confirm': '1' },
+  });
+  return res.data;
+}
+
+/** Chủ kèo xem danh sách yêu cầu tham gia của kèo. */
+export async function fetchMatchJoinRequests(
+  matchId: number,
+): Promise<{ pendingCount: number; requests: MatchJoinRequest[] }> {
+  const res = await api.get(`/matches/${matchId}/join-requests`);
+  return res.data.data;
+}
+
+/** Người chơi xem trạng thái yêu cầu tham gia của chính mình trong kèo. */
+export async function fetchMyMatchJoinRequest(
+  matchId: number,
+): Promise<MatchJoinRequest | null> {
+  const res = await api.get(`/matches/${matchId}/join-requests/me`);
+  return res.data.data;
+}
+
+/** Chủ kèo duyệt hoặc từ chối một yêu cầu tham gia. */
+export async function respondMatchJoinRequest(
+  matchId: number,
+  requestId: number,
+  action: 'approve' | 'reject',
+  note?: string,
+): Promise<{ message: string; data: { requestId: number; status: string } }> {
+  const res = await api.patch(
+    `/matches/${matchId}/join-requests/${requestId}`,
+    { action, note },
+    { headers: { 'X-Skip-Confirm': '1' } },
+  );
+  return res.data;
 }
